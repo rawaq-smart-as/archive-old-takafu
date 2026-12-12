@@ -33,6 +33,7 @@ function loadState(): AppState {
 /** كل بيانات المنصة تُحفظ تلقائياً على هذا الجهاز. */
 export function useMasarat() {
   const [state, setState] = useState<AppState | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
 
   useEffect(() => {
     setState(loadState());
@@ -42,8 +43,10 @@ export function useMasarat() {
     if (!state) return;
     try {
       localStorage.setItem(KEY, JSON.stringify(state));
+      setSaveFailed(false);
     } catch {
-      // التخزين ممتلئ أو محجوب: تبقى البيانات في الجلسة الحالية
+      // التخزين ممتلئ أو محجوب: تبقى البيانات في الجلسة الحالية، وتُنبَّه المعلمة
+      setSaveFailed(true);
     }
   }, [state]);
 
@@ -51,5 +54,5 @@ export function useMasarat() {
     setState((s) => (s ? fn(s) : s));
   }, []);
 
-  return { state, update };
+  return { state, update, saveFailed };
 }

@@ -322,7 +322,7 @@ export function MasaratApp({
   standalone = false,
   planner,
 }: { standalone?: boolean; planner?: Planner } = {}) {
-  const { state, update } = useMasarat();
+  const { state, update, saveFailed } = useMasarat();
   if (!state) {
     return (
       <div className="flex min-h-screen items-center justify-center text-lg text-muted-foreground">
@@ -330,7 +330,20 @@ export function MasaratApp({
       </div>
     );
   }
-  return <Workspace state={state} update={update} standalone={standalone} planner={planner} />;
+  return (
+    <>
+      {saveFailed && (
+        <p
+          role="alert"
+          className="no-print bg-destructive px-4 py-2 text-center font-bold text-destructive-foreground"
+        >
+          تعذّر حفظ التغييرات على هذا الجهاز، وستضيع عند إغلاق الصفحة. صدّري ما تحتاجينه (Word أو PDF) ثم
+          أفرغي مساحة في المتصفح.
+        </p>
+      )}
+      <Workspace state={state} update={update} standalone={standalone} planner={planner} />
+    </>
+  );
 }
 
 function Workspace({

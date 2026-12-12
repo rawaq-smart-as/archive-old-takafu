@@ -31,23 +31,30 @@ export function Attachments({
   const add = async (files: File[]) => {
     setMessage(null);
     setBusy(true);
+    // كل ملف يُعالَج وحده: تعذّر ملف لا يمنع بقية الملفات، وتُذكر كل الأسباب معاً.
+    const notes: string[] = [];
     try {
       for (const file of files) {
         const problem = pdfProblem(file);
         if (problem === "type") {
-          setMessage(`«${file.name}» ليس ملف PDF. اختاري ملفاً بصيغة PDF.`);
+          notes.push(`«${file.name}» ليس ملف PDF. اختاري ملفاً بصيغة PDF.`);
           continue;
         }
         if (problem === "size") {
-          setMessage(`«${file.name}» أكبر من ${MAX_PDF_MB} ميغابايت.`);
+          notes.push(`«${file.name}» أكبر من ${MAX_PDF_MB} ميغابايت.`);
           continue;
         }
         const id = `f-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-        await saveFile(id, file);
+        try {
+          await saveFile(id, file);
+        } catch (cause) {
+          console.error("masarat attach: file not saved", cause);
+          notes.push(`تعذّر حفظ «${file.name}» على هذا الجهاز. قد تكون مساحة التخزين ممتلئة أو محجوبة.`);
+          continue;
+        }
         onAdd({ id, name: file.name, size: file.size, addedAt: new Date().toISOString() });
       }
-    } catch {
-      setMessage("تعذّر حفظ الملف على هذا الجهاز. قد تكون مساحة التخزين ممتلئة.");
+      if (notes.length > 0) setMessage(notes.join(" "));
     } finally {
       setBusy(false);
     }
