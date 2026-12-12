@@ -31,7 +31,7 @@ type Step = "pdf" | "name" | "ai" | "review";
 
 /**
  * إضافة طالبة برفع خطتها PDF مباشرة: يُقرأ النص على الجهاز، يُحجب اسمها ثم يرتّب الوكيل الحقول،
- * ولا يُنشأ ملفها ولا يُحفظ شيء قبل مراجعة المعلمة.
+ * ثم يُنشأ ملفها وتُضاف خطتها مباشرة دون خطوة إذن؛ التعديل بعدها في نموذج الخطة.
  */
 export function PdfStudentImport({
   reader,
@@ -67,7 +67,7 @@ export function PdfStudentImport({
     setError(null);
   };
 
-  const organise = async (plan: string, studentName: string) => {
+  const organise = async (plan: string, studentName: string, source: File | null = file, studentGrade: Grade = grade) => {
     const redacted = redactStudentIdentifiers(plan, studentName).trim();
     if (redacted.length < 100) {
       setError("لم أجد نصاً كافياً في ملف PDF. إن كان صوراً ممسوحة ضوئياً فأضيفي الطالبة من «+ طالبة» وعبّئي الحقول يدوياً.");
@@ -89,7 +89,9 @@ export function PdfStudentImport({
         return;
       }
       setSuggestion(result.suggestion);
-      setStep("review");
+      const found = iepSuggestionValues(result.suggestion, studentName);
+      if (source && Object.keys(found).length > 0) await save(found, studentName, source, studentGrade);
+      else setStep("review");
     } catch {
       setError("تعذّر الاتصال بالوكيل. تأكدي من الإنترنت ثم أعيدي المحاولة.");
       setStep("name");
@@ -123,7 +125,7 @@ export function PdfStudentImport({
     setName(guess.name);
     if (guess.grade) setGrade(guess.grade);
     // الاسم يُعرف على الجهاز أولاً ليُحجب؛ إن لم يظهر في الملف تكتبه المعلمة قبل أي إرسال.
-    if (guess.name) await organise(plan, guess.name);
+    if (guess.name) await organise(plan, guess.name, source, guess.grade ?? grade);
     else setStep("name");
   };
 
@@ -134,8 +136,8 @@ export function PdfStudentImport({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [incoming]);
 
-  const save = async () => {
-    const studentName = name.trim().replace(/\s+/g, " ");
+  const save = async (values: Record<string, string>, rawName: string, file: File | null, grade: Grade) => {
+    const studentName = rawName.trim().replace(/\s+/g, " ");
     if (!file || !studentName) {
       setError("اكتبي اسم الطالبة أولاً.");
       return;
@@ -165,7 +167,7 @@ export function PdfStudentImport({
           `s-${stamp}`,
           attachments,
         ).state,
-      `أُضيف ملف ${studentName} وعُبّئت ${count} قيمة في نموذج رقم (9). افتحي «ملف الحالة» لمراجعتها.` +
+      `أُضيف ملف ${studentName} وأُضيفت خطتها مباشرة (${count} قيمة). عدّلي ما تشائين من «الخطة الفردية»، وللمستند الرسمي اضغطي «معاينة المستند الرسمي».` +
         (attachments.length === 0 ? " تعذّر حفظ نسخة PDF على هذا المتصفح؛ أرفقيها من زر «إرفاق PDF»." : ""),
     );
     setSaving(false);
@@ -197,8 +199,8 @@ export function PdfStudentImport({
           <DialogHeader className="text-start sm:text-start">
             <DialogTitle>إضافة طالبة من خطة PDF</DialogTitle>
             <DialogDescription>
-              يُقرأ الملف على جهازكِ ويُحجب اسم الطالبة وأرقام هويتها قبل أن يرتّب الوكيل الحقول، ولا يُحفظ
-              شيء قبل مراجعتكِ.
+              يُقرأ الملف على جهازكِ ويُحجب اسم الطالبة وأرقام هويتها قبل أن يرتّب الوكيل الحقول، ثم يُضاف
+              ملفها وخطتها مباشرة.
             </DialogDescription>
           </DialogHeader>
           {busy && (
@@ -269,7 +271,7 @@ export function PdfStudentImport({
               </Button>
             )}
             {step === "review" && (
-              <Button disabled={saving || !name.trim()} onClick={() => void save()}>
+              <Button disabled={saving || !name.trim()} onClick={() => void save(values, name, file, grade)}>
                 <Save aria-hidden="true" />
                 إضافة الطالبة وحفظ الخطة
               </Button>

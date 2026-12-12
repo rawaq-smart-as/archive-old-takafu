@@ -1,8 +1,8 @@
-import { ArrowRightLeft, ClipboardList, Clock, CloudUpload, DoorOpen, FolderOpen, Pencil, Plus, Printer } from "lucide-react";
+import { ArrowRightLeft, ClipboardList, Clock, CloudUpload, DoorOpen, FolderOpen, MessageCircle, Pencil, Plus, Printer } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { CASE_FORMS, IEP_PLANS, isIepForm } from "@/lib/masarat/caseForms";
-import { followUpBySkill } from "@/lib/masarat/logic";
+import { followUpBySkill, tableKey } from "@/lib/masarat/logic";
 import type { SectionId } from "@/lib/masarat/tools";
 import type { Attachment, Student, ToolRecord } from "@/lib/masarat/types";
 
@@ -13,6 +13,78 @@ import { Preview } from "./IepWizard";
 import { Section } from "./parts";
 
 type Values = Record<string, string>;
+
+const GOAL_TONES = ["blue", "green", "violet", "amber", "rose", "teal"] as const;
+
+/** أهداف الخطة قصيرة المدى: كل هدف قائمة ملوّنة تفتح على أهدافه التدريسية وتاريخيه وأزراره. */
+function GoalsBoard({ values, onView, onEdit }: { values: Values; onView: (view: SectionId) => void; onEdit: () => void }) {
+  const goals = Array.from({ length: 12 }, (_, row) => ({
+    short: (values[tableKey("goals", row, 0)] ?? "").trim(),
+    teach: (values[tableKey("goals", row, 1)] ?? "").trim(),
+    start: (values[tableKey("goals", row, 2)] ?? "").trim(),
+    end: (values[tableKey("goals", row, 3)] ?? "").trim(),
+  })).filter((goal) => goal.short || goal.teach);
+  const long = (values["longGoal"] ?? "").trim();
+  if (goals.length === 0 && !long) {
+    return <p className="text-sm text-muted-foreground">لم تُكتب أهداف هذه الخطة بعد. اضغطي «تعديل» لإضافتها.</p>;
+  }
+  return (
+    <div className="space-y-2">
+      {long && (
+        <p className="rounded-xl border bg-primary-soft px-3 py-2 leading-relaxed">
+          <strong className="block text-sm text-primary">الهدف بعيد المدى</strong>
+          <span className="whitespace-pre-line">{long}</span>
+        </p>
+      )}
+      {goals.map((goal, i) => {
+        const steps = goal.teach.split("\n").map((line) => line.trim()).filter(Boolean);
+        return (
+          <Section
+            key={i}
+            sub
+            icon="🎯"
+            tone={GOAL_TONES[i % GOAL_TONES.length] ?? "blue"}
+            title={`${i + 1}. ${goal.short || "هدف بلا صياغة قصيرة"}`}
+            defaultOpen={false}
+            {...(steps.length ? { badge: `${steps.length} تدريسي` } : {})}
+          >
+            {steps.length === 0 ? (
+              <p className="text-sm text-muted-foreground">لا أهداف تدريسية مكتوبة لهذا الهدف.</p>
+            ) : (
+              <ol className="space-y-1.5">
+                {steps.map((line, n) => (
+                  <li key={n} className="grid grid-cols-[auto_minmax(0,1fr)] gap-2 rounded-lg border bg-background px-3 py-2 text-sm leading-relaxed">
+                    <span className="font-bold text-muted-foreground">{n + 1}</span>
+                    <span>{line}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+            {(goal.start || goal.end) && (
+              <p className="mt-2 text-sm text-muted-foreground">
+                {goal.start && `البدء: ${goal.start}`} {goal.end && `· الانتهاء: ${goal.end}`}
+              </p>
+            )}
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              <Button size="sm" variant="outline" onClick={() => onView("assistant")}>
+                <MessageCircle aria-hidden="true" />
+                تحضير بالمساعدة الذكية
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => onView("sessions")}>
+                <Plus aria-hidden="true" />
+                تسجيل حصة
+              </Button>
+              <Button size="sm" variant="outline" onClick={onEdit}>
+                <Pencil aria-hidden="true" />
+                تعديل
+              </Button>
+            </div>
+          </Section>
+        );
+      })}
+    </div>
+  );
+}
 
 /** ملف الطالبة المستقل: خطة كل مادة كاملة مع ملفاتها وجدولها وسجل متابعتها، في صفحة واحدة. */
 export function StudentFile({
@@ -117,9 +189,13 @@ export function StudentFile({
                   onRemove={(id) => onDetach(plan.formId, id)}
                 />
               </Section>
+              <Section sub icon="🎯" title={`أهداف خطة ${plan.label}`}>
+                <GoalsBoard values={caseFile[plan.formId] ?? {}} onView={onView} onEdit={() => onEdit(plan.formId)} />
+              </Section>
               <Section
                 sub
                 icon="🧩"
+                defaultOpen={false}
                 title={`محتوى خطة ${plan.label} كاملاً`}
                 action={
                   <Button size="sm" variant="outline" onClick={() => onEdit(plan.formId)}>

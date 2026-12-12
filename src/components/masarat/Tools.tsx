@@ -129,6 +129,58 @@ export function HomeCards({ onView }: { onView: (view: SectionId) => void }) {
   );
 }
 
+const TASK_TONES = [
+  "border-s-tone-blue bg-tone-blue/8",
+  "border-s-success bg-success/10",
+  "border-s-tone-violet bg-tone-violet/8",
+  "border-s-tone-amber bg-tone-amber/10",
+  "border-s-tone-rose bg-tone-rose/8",
+  "border-s-primary bg-primary-soft",
+];
+
+/** حصص اليوم من جداول حصص المواد في خطط الطالبات؛ الضغط يفتح ملف الطالبة. لا يُخزَّن شيء. */
+export function TodayTasks({ state, update, onView }: { state: AppState; update: Update; onView: (view: SectionId) => void }) {
+  const today = todayIso();
+  const day = SCHOOL_DAYS.indexOf(dayName(today));
+  const table = teacherTimetable(state.students, state.caseFiles, IEP_PLANS.map((plan) => plan.formId), IEP_GRID_ID, SCHOOL_DAYS.length, DAY_PERIODS);
+  const rows = (table[day] ?? []).flatMap((slots, period) => slots.map((slot) => ({ ...slot, period })));
+  return (
+    <Section icon="✅" title="حصص اليوم" badge={`${dayName(today)} · ${hijriDate(today)}`}>
+      {rows.length === 0 ? (
+        <p className="text-muted-foreground">
+          {day < 0 ? "اليوم إجازة نهاية الأسبوع." : "لا حصص مسجّلة لهذا اليوم."} تُؤخذ الحصص من «جدول الحصص» في الخطة الفردية
+          لكل مادة.
+        </p>
+      ) : (
+        <ul className="space-y-2">
+          {rows.map((row, i) => (
+            <li key={`${row.studentId}-${row.planId}-${row.period}`}>
+              <button
+                type="button"
+                onClick={() => {
+                  update((s) => ({ ...s, activeStudentId: row.studentId }));
+                  onView("student-file");
+                }}
+                className={cn(
+                  "grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-xl border border-s-4 px-3 py-2.5 text-start sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]",
+                  TASK_TONES[i % TASK_TONES.length],
+                )}
+              >
+                <span className="grid size-9 place-items-center rounded-lg bg-card text-sm font-extrabold" aria-label={`الحصة ${row.period + 1}`}>
+                  {row.period + 1}
+                </span>
+                <span className="min-w-0 font-bold">{row.name}</span>
+                <span className="min-w-0 text-sm">{IEP_PLANS.find((plan) => plan.formId === row.planId)?.label}</span>
+                <span className="min-w-0 text-sm text-muted-foreground">{row.text}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
 function FieldEditor({
   field,
   value,

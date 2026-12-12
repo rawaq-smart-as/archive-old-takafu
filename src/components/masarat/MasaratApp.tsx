@@ -33,6 +33,8 @@ import {
   hijriDate,
   lessonGames,
   mergeCaseValues,
+  fillCaseValues,
+  markAttachmentRead,
   parseStudentFile,
   recordKey,
   removePlanEntry,
@@ -82,7 +84,8 @@ import {
 import { AgentCard, ArchiveLog, IndexCard, MeasureCards, Report, WritingNotes } from "./Progress";
 import { SectionIcon } from "./icons";
 import { Smartboard } from "./Smartboard";
-import { HomeCards, PerformanceReport, PlanApprovalCard, Rail, ToolView } from "./Tools";
+import { HomeCards,
+  TodayTasks, PerformanceReport, PlanApprovalCard, Rail, ToolView } from "./Tools";
 import type { EvidenceImages } from "./Tools";
 
 const SELECT_CLASS =
@@ -740,6 +743,7 @@ function Workspace({
             </section>
           )}
 
+          {!preview && view === "home" && <TodayTasks state={state} update={update} onView={onView} />}
           {!preview && view === "home" && <HomeCards onView={onView} />}
           {preview ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-accent px-4 py-3 text-accent-foreground">
@@ -913,7 +917,10 @@ function Workspace({
               onAttach={(formId, a) => update((s) => addAttachment(s, student.id, formId, a))}
               onDetach={(formId, id) => update((s) => removeAttachment(s, student.id, formId, id))}
               iepReader={iepReader}
-              onApplyIep={(formId, values) => update((s) => mergeCaseValues(s, student.id, formId, values))}
+              onReadFile={(id) => update((s) => markAttachmentRead(s, student.id, id, new Date().toISOString()))}
+              onApplyIep={(formId, values, mode) =>
+                update((s) => (mode === "fill" ? fillCaseValues : mergeCaseValues)(s, student.id, formId, values))
+              }
             />
           )}
 
@@ -934,7 +941,10 @@ function Workspace({
               approval={planApproval(state, student.id).status}
               iepReader={iepReader}
               onChange={(k, value) => update((s) => setCaseValue(s, student.id, iepPlan, k, value))}
-              onApplyIep={(values) => update((s) => mergeCaseValues(s, student.id, iepPlan, values))}
+              onReadFile={(id) => update((s) => markAttachmentRead(s, student.id, id, new Date().toISOString()))}
+              onApplyIep={(formId, values, mode) =>
+                update((s) => (mode === "fill" ? fillCaseValues : mergeCaseValues)(s, student.id, formId, values))
+              }
               onAttach={(a) => update((s) => addAttachment(s, student.id, iepPlan, a))}
               onDetach={(id) => update((s) => removeAttachment(s, student.id, iepPlan, id))}
               onExport={(mode) => exportCase([iepPlan], mode)}

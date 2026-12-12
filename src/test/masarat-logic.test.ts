@@ -4,6 +4,9 @@ import { lessonsFor } from "@/lib/masarat/lessons";
 import { CASE_FORMS, IEP_PLANS, IEP_STEPS } from "@/lib/masarat/caseForms";
 import {
   fieldsProgress,
+  markAttachmentRead,
+  fillCaseValues,
+  keptCaseValues,
   allAttachments,
   parseBackupFile,
   studentsLostByRestore,
@@ -562,5 +565,27 @@ describe("النسخ الاحتياطي: لا تُفقد معلومة", () => {
     let state = addAttachment(defaultState(), "s1", "iep", { id: "f1", name: "خطة.pdf", size: 10, addedAt: "t" });
     state = addAttachment(state, "s1", "plans", { id: "f2", name: "ب.pdf", size: 5, addedAt: "t" });
     expect(allAttachments(state).map((f) => f.id).sort()).toEqual(["f1", "f2"]);
+  });
+});
+
+describe("إضافة خطة الوكيل مباشرة", () => {
+  it("تملأ الحقول الفارغة وتُبقي ما كتبته المعلمة", () => {
+    let state = setCaseValue(defaultState(), "s1", "iep", "longGoal", "هدف المعلمة");
+    state = fillCaseValues(state, "s1", "iep", { longGoal: "هدف الملف", needs: "احتياج من الملف" });
+    expect(caseValues(state, "s1", "iep")).toEqual({ longGoal: "هدف المعلمة", needs: "احتياج من الملف" });
+    expect(keptCaseValues({ longGoal: "هدف المعلمة" }, { longGoal: "هدف الملف", needs: "احتياج" })).toEqual({ longGoal: "هدف الملف" });
+    expect(keptCaseValues({ longGoal: "هدف الملف" }, { longGoal: "هدف الملف" })).toEqual({});
+  });
+});
+
+describe("ملفات قرأها الوكيل", () => {
+  it("يعلّم الملف مقروءاً دون حذفه أو مسّ غيره", () => {
+    let state = addAttachment(defaultState(), "s1", "iep", { id: "f1", name: "خطة.pdf", size: 10, addedAt: "t" });
+    state = addAttachment(state, "s1", "iep", { id: "f2", name: "ب.pdf", size: 5, addedAt: "t" });
+    state = markAttachmentRead(state, "s1", "f1", "2026-12-13T00:00:00Z");
+    const list = attachmentsOf(state, "s1", "iep");
+    expect(list).toHaveLength(2);
+    expect(list.find((f) => f.id === "f1")?.readAt).toBe("2026-12-13T00:00:00Z");
+    expect(list.find((f) => f.id === "f2")?.readAt).toBeUndefined();
   });
 });

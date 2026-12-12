@@ -1,4 +1,4 @@
-import { FileSearch, FileText, Save, Sparkles } from "lucide-react";
+import { Eye, FileSearch, FileText, Replace, Sparkles } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -6,6 +6,7 @@ import { CASE_FORMS, IEP_PLANS } from "@/lib/masarat/caseForms";
 import { loadFile } from "@/lib/masarat/files";
 import {
   iepPlanOfSubject,
+  keptCaseValues,
   MAX_PDF_MB,
   iepSuggestionValues,
   pdfProblem,
@@ -72,23 +73,37 @@ export function SmartIepImport({
   reader,
   onApply,
   formId,
+  caseFile,
+  onPreview,
+  onRead,
 }: {
   student: Student;
   /** ملفات PDF التي أرفقتها المعلمة لهذه الطالبة؛ يقرؤها الوكيل دون اختيارها مرة أخرى */
   attached: Attachment[];
   reader: IepReader;
-  onApply: (values: Record<string, string>) => void;
-  /** خطة المادة المفتوحة؛ يُنبَّه إن كانت مادة الملف غيرها */
+  /** fill: تُملأ الحقول الفارغة فقط؛ replace: تُستبدل القيم بطلب المعلمة */
+  onApply: (planId: string, values: Record<string, string>, mode: "fill" | "replace") => void;
+  /** خطة المادة المفتوحة؛ ملف مادة أخرى يُضاف إلى خطة مادته */
   formId?: string | undefined;
+  /** ملف حالة الطالبة، لمعرفة الحقول المعبّأة قبل الإضافة */
+  caseFile: Record<string, Record<string, string>>;
+  /** فتح معاينة المستند الرسمي لخطة مادة */
+  onPreview?: ((planId: string) => void) | undefined;
+  /** يعلّم الملف المرفق مقروءاً بعد إضافة خطته */
+  onRead?: ((attachmentId: string) => void) | undefined;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<"pdf" | "ai" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [fileName, setFileName] = useState("");
-  const [suggested, setSuggested] = useState<Record<string, string> | null>(null);
+  const [added, setAdded] = useState<{
+    values: Record<string, string>;
+    kept: Record<string, string>;
+    planId: string;
+  } | null>(null);
 
-  const read = async (file: File) => {
+  const read = async (file: File, attachmentId?: string) => {
     const problem = pdfProblem(file);
     if (problem) {
       setError(problem === "type" ? "اختاري ملف PDF." : `الملف أكبر من ${MAX_PDF_MB} ميغابايت.`);
@@ -97,7 +112,7 @@ export function SmartIepImport({
     setBusy("pdf");
     setError(null);
     setMessage(null);
-    setSuggested(null);
+    setAdded(null);
     try {
       let text: string;
       try {
@@ -127,8 +142,13 @@ export function SmartIepImport({
         setError("لم يجد الوكيل حقولاً واضحة لنموذج البرنامج التربوي الفردي.");
         return;
       }
+      // تُضاف مباشرة إلى خطة مادة الملف دون خطوة إذن؛ ما كتبته المعلمة من قبل يبقى كما هو.
+      const planId = iepPlanOfSubject(values["subject"] ?? "") ?? formId ?? "iep";
+      const kept = keptCaseValues(caseFile[planId] ?? {}, values);
+      onApply(planId, values, "fill");
+      if (attachmentId) onRead?.(attachmentId);
       setFileName(file.name);
-      setSuggested(values);
+      setAdded({ values, kept, planId });
     } catch {
       setError("تعذّر الاتصال بالوكيل. تأكدي من الإنترنت ثم أعيدي المحاولة.");
     } finally {
@@ -136,11 +156,9 @@ export function SmartIepImport({
     }
   };
 
-  const subjectPlan = suggested ? iepPlanOfSubject(suggested["subject"] ?? "") : null;
-  const otherPlan =
-    formId && subjectPlan && subjectPlan !== formId
-      ? IEP_PLANS.find((plan) => plan.formId === subjectPlan)
-      : undefined;
+  const planName = (id: string) => IEP_PLANS.find((plan) => plan.formId === id)?.label ?? "";
+
+  const unread = attached.filter((item) => !item.readAt);
 
   const readAttached = async (item: Attachment) => {
     setError(null);
@@ -156,7 +174,7 @@ export function SmartIepImport({
       setError(`ملف «${item.name}» غير موجود على هذا الجهاز. اختاريه من زر «قراءة خطة PDF».`);
       return;
     }
-    await read(new File([blob], item.name, { type: "application/pdf" }));
+    await read(new File([blob], item.name, { type: "application/pdf" }), item.id);
   };
 
   return (
@@ -169,7 +187,7 @@ export function SmartIepImport({
           </h4>
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
             اختاري خطة {student.name}، فيرتّب الوكيل محتواها هنا. يقرأ النص على جهازكِ ويحجب اسمها
-            وأرقام هويتها قبل الإرسال، ولا يحفظ شيئاً قبل مراجعتكِ.
+            وأرقام هويتها قبل الإرسال، ثم يضيف الخطة مباشرة إلى خطة مادتها، وتعدّلين ما تشائين بعدها.
           </p>
         </div>
         <input
@@ -189,11 +207,13 @@ export function SmartIepImport({
           {busy === "pdf" ? "جارٍ قراءة PDF…" : busy === "ai" ? "جارٍ ترتيب الخطة…" : "قراءة خطة PDF"}
         </Button>
       </div>
-      {attached.length > 0 && (
-        <div className="mt-3 rounded-xl border bg-background p-3">
-          <p className="text-sm font-bold">ملفات PDF التي أرفقتِها لهذه الطالبة — اضغطي ليعبّئ الوكيل البرنامج منها:</p>
+      {unread.length > 0 && (
+        <details className="mt-3 rounded-xl border bg-background p-3">
+          <summary className="cursor-pointer text-sm font-bold">
+            ملفات مرفقة لم يقرأها الوكيل بعد ({unread.length})
+          </summary>
           <ul className="mt-2 space-y-1.5">
-            {attached.map((item) => (
+            {unread.map((item) => (
               <li key={item.id}>
                 <Button
                   variant="outline"
@@ -204,52 +224,76 @@ export function SmartIepImport({
                 >
                   <FileText className="shrink-0 text-destructive" aria-hidden="true" />
                   <span className="min-w-0 break-words">
-                    تعبئة البرنامج من «<bdi>{item.name}</bdi>»
+                    إضافة الخطة من «<bdi>{item.name}</bdi>»
                   </span>
                 </Button>
               </li>
             ))}
           </ul>
-        </div>
+        </details>
+      )}
+      {attached.length > 0 && unread.length === 0 && (
+        <p className="mt-3 text-sm text-muted-foreground">كل الملفات المرفقة لهذه الطالبة قرأها الوكيل وأضاف خططها.</p>
       )}
       {error && <p role="alert" className="mt-3 text-sm font-bold text-destructive">{error}</p>}
       {message && <p role="status" className="mt-3 text-sm font-bold text-primary">{message}</p>}
-      {suggested && (
+      {added && (
         <div className="mt-4 rounded-xl border bg-background p-3">
-          <p className="font-bold">راجعي {Object.keys(suggested).length} قيمة مستخرجة من «{fileName}»</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            الحفظ يملأ الحقول الظاهرة أدناه ويستبدل قيمها الحالية إن وجدت، ويمكنك تعديلها بعد الحفظ.
+          <p role="status" className="font-bold text-primary">
+            أُضيفت الخطة من «{fileName}» مباشرة إلى خطة {planName(added.planId)}:{" "}
+            {Object.keys(added.values).length - Object.keys(added.kept).length} قيمة.
+            {formId && added.planId !== formId ? ` (مادة الملف ${planName(added.planId)}، فأُضيف إلى خطتها لا إلى الخطة المفتوحة.)` : ""}
           </p>
-          {otherPlan && (
-            <p role="alert" className="mt-2 rounded-lg bg-accent px-3 py-2 text-sm font-bold text-accent-foreground">
-              مادة هذا الملف «{suggested["subject"]}»، وهي تخص خطة {otherPlan.label}. افتحي خطة {otherPlan.label}{" "}
-              واحفظيه فيها حتى لا تُستبدل قيم هذه الخطة.
+          {Object.keys(added.kept).length > 0 && (
+            <p className="mt-2 rounded-lg bg-accent px-3 py-2 text-sm font-bold text-accent-foreground">
+              {Object.keys(added.kept).length} حقلاً كان معبّأً بقيمة مختلفة فبقي كما كتبتِه.
             </p>
           )}
-          <details className="mt-2" open>
-            <summary className="cursor-pointer font-bold text-primary">الحقول المقترحة</summary>
-            <dl className="mt-2 max-h-80 space-y-2 overflow-y-auto rounded-lg bg-muted p-3">
-              {Object.entries(suggested).map(([key, value]) => (
-                <div key={key} className="border-b pb-2 last:border-0">
-                  <dt className="text-xs font-bold text-muted-foreground">{fieldLabel(key)}</dt>
-                  <dd className="whitespace-pre-wrap text-sm leading-relaxed">{value}</dd>
-                </div>
-              ))}
-            </dl>
-          </details>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button
-              onClick={() => {
-                onApply(suggested);
-                setSuggested(null);
-                setMessage("حُفظت الخطة في نموذج البرنامج التربوي الفردي. راجعي الحقول وعدّلي ما يلزم.");
-              }}
-            >
-              <Save aria-hidden="true" />
-              حفظ في النموذج
-            </Button>
-            <Button variant="outline" onClick={() => setSuggested(null)}>إلغاء المقترح</Button>
+            {onPreview && (
+              <Button onClick={() => onPreview(added.planId)}>
+                <Eye aria-hidden="true" />
+                معاينة المستند الرسمي
+              </Button>
+            )}
+            {Object.keys(added.kept).length > 0 && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  onApply(added.planId, added.kept, "replace");
+                  setAdded({ ...added, kept: {} });
+                }}
+              >
+                <Replace aria-hidden="true" />
+                استبدال هذه الحقول بقيم الملف
+              </Button>
+            )}
           </div>
+          <details className="mt-3">
+            <summary className="cursor-pointer font-bold text-primary">عرض ما أُضيف في جدول</summary>
+            <div className="mt-2 max-h-96 overflow-auto rounded-lg border">
+              <table className="w-full min-w-[28rem] text-sm">
+                <thead className="bg-muted text-start">
+                  <tr>
+                    <th scope="col" className="w-2/5 p-2 text-start">الحقل</th>
+                    <th scope="col" className="p-2 text-start">القيمة من الملف</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Object.entries(added.values).map(([key, value]) => (
+                    <tr key={key} className="border-t align-top">
+                      <th scope="row" className="p-2 text-start font-bold text-muted-foreground">
+                        {fieldLabel(key)}
+                        {key in added.kept && <span className="block text-xs text-accent-foreground">بقي ما كتبتِه</span>}
+                      </th>
+                      <td className="whitespace-pre-wrap p-2 leading-relaxed">{value}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+          <p className="mt-2 text-sm text-muted-foreground">للتعديل: غيّري أي حقل في خطوات الخطة أدناه، ويُحفظ تلقائياً.</p>
         </div>
       )}
     </div>

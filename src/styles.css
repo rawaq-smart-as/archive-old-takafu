@@ -472,3 +472,37 @@
 .assistant-md hr {
   margin: 0.8em 0;
 }
+
+/* ترويسة المستند الرسمي ومعاينته على الشاشة */
+.report .report-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  border-bottom: 2px solid var(--foreground);
+  padding-bottom: 0.4rem;
+  margin-bottom: 0.6rem;
+  font-weight: 700;
+  line-height: 1.7;
+}
+.report .report-head p:last-child {
+  text-align: left;
+}
+.report h1 {
+  text-align: center;
+}
+.report-screen {
+  min-width: 40rem;
+  font-size: 0.95rem;
+  line-height: 1.8;
+}
+
+.report table.report-kv th {
+  width: 22%;
+  white-space: nowrap;
+}
+.report table.report-kv td {
+  white-space: pre-line;
+}
+.report-screen table {
+  font-size: 0.9rem;
+}

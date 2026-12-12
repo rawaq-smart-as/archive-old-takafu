@@ -377,6 +377,33 @@ export function mergeCaseValues(
   };
 }
 
+/**
+ * إضافة قيم الوكيل مباشرة دون خطوة إذن: تُملأ الحقول الفارغة فقط، وما كتبته المعلمة يبقى كما هو.
+ * kept: القيم التي جاءت من الملف لحقول معبّأة بقيمة مختلفة، لتستبدلها المعلمة إن طلبت.
+ */
+export function fillCaseValues(
+  state: AppState,
+  studentId: string,
+  formId: string,
+  values: Record<string, string>,
+): AppState {
+  const current = state.caseFiles[studentId]?.[formId] ?? {};
+  const fresh: Record<string, string> = {};
+  for (const [key, value] of Object.entries(values)) {
+    if (!(current[key] ?? "").trim()) fresh[key] = value;
+  }
+  return mergeCaseValues(state, studentId, formId, fresh);
+}
+
+export function keptCaseValues(current: Record<string, string>, values: Record<string, string>): Record<string, string> {
+  const kept: Record<string, string> = {};
+  for (const [key, value] of Object.entries(values)) {
+    const now = (current[key] ?? "").trim();
+    if (value.trim() && now && now !== value.trim()) kept[key] = value;
+  }
+  return kept;
+}
+
 export function tableKey(fieldId: string, row: number, column: number): string {
   return `${fieldId}.${row}.${column}`;
 }
@@ -1141,4 +1168,15 @@ export function parseBackupFile(raw: string): { savedAt: string; state: unknown;
 export function studentsLostByRestore(current: AppState, incoming: AppState): string[] {
   const kept = new Set(incoming.students.map((student) => student.name.trim()));
   return current.students.map((student) => student.name.trim()).filter((name) => !kept.has(name));
+}
+
+/** يعلّم ملفاً مرفقاً بأن الوكيل قرأه وأضاف خطته، في كل موضع يظهر فيه لهذه الطالبة. */
+export function markAttachmentRead(state: AppState, studentId: string, attachmentId: string, at: string): AppState {
+  const slots = state.attachments[studentId];
+  if (!slots) return state;
+  const next: Record<string, Attachment[]> = {};
+  for (const [slot, list] of Object.entries(slots)) {
+    next[slot] = list.map((file) => (file.id === attachmentId ? { ...file, readAt: at } : file));
+  }
+  return { ...state, attachments: { ...state.attachments, [studentId]: next } };
 }

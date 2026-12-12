@@ -1,15 +1,15 @@
-import { Printer } from "lucide-react";
+import { Eye, Printer } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { CASE_FORMS, IEP_FORM_ID, IEP_PHRASES, IEP_PLANS, IEP_STEPS } from "@/lib/masarat/caseForms";
+import { fieldBlocks, CASE_FORMS, IEP_FORM_ID, IEP_PHRASES, IEP_PLANS, IEP_STEPS } from "@/lib/masarat/caseForms";
 import type { CaseField } from "@/lib/masarat/caseForms";
 import { fieldsProgress, tableKey, toggleLine } from "@/lib/masarat/logic";
 import type { Attachment, IepReader, Student, ToolRecord } from "@/lib/masarat/types";
 import { cn } from "@/lib/utils";
 
 import { Attachments } from "./Attachments";
-import { FieldInput, Timetable } from "./CaseFile";
+import { CaseReport, FieldInput, Timetable } from "./CaseFile";
 import { Section } from "./parts";
 import { SmartIepImport } from "./SmartIepImport";
 import { CompletedLessons } from "./CompletedLessons";
@@ -26,16 +26,17 @@ function hasId(field: CaseField): field is Exclude<CaseField, { kind: "heading" 
 export function Preview({ fields, values }: { fields: CaseField[]; values: Values }) {
   return (
     <div className="space-y-2 rounded-2xl border bg-background p-4 leading-relaxed">
-      {fields.map((field, i) => {
-        if (field.kind === "note") return null;
-        if (field.kind === "heading") {
+      {fieldBlocks(fields).map((block, i) => {
+        if (block.kind === "note") return null;
+        if (block.kind === "heading") {
           return (
             <h4 key={i} className="border-b pb-1 pt-2 font-bold text-primary">
-              {field.label}
+              {block.label}
             </h4>
           );
         }
-        if (field.kind === "table") {
+        if (block.kind === "table") {
+          const field = block.field;
           const labels = field.rowLabels;
           const rows = Array.from({ length: field.rows }, (_, r) => ({
             label: labels?.[r],
@@ -77,12 +78,26 @@ export function Preview({ fields, values }: { fields: CaseField[]; values: Value
             </div>
           );
         }
-        const value = (values[field.id] ?? "").trim();
         return (
-          <p key={i} className="whitespace-pre-line">
-            <strong>{field.label}: </strong>
-            {value || <span className="text-muted-foreground">لم يُعبّأ بعد</span>}
-          </p>
+          <div key={i} className="overflow-x-auto rounded-xl border">
+            <table className="w-full border-collapse text-sm">
+              <tbody>
+                {block.fields.map((item) => {
+                  const value = (values[item.id] ?? "").trim();
+                  return (
+                    <tr key={item.id} className="border-t align-top first:border-t-0">
+                      <th scope="row" className="w-1/3 bg-muted p-2 text-start font-bold">
+                        {item.label}
+                      </th>
+                      <td className="whitespace-pre-line p-2">
+                        {value || <span className="text-muted-foreground">لم يُعبّأ بعد</span>}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         );
       })}
     </div>
@@ -103,6 +118,7 @@ export function IepWizard({
   iepReader,
   onChange,
   onApplyIep,
+  onReadFile,
   onAttach,
   onDetach,
   onExport,
@@ -127,7 +143,8 @@ export function IepWizard({
   /** غير متاح في الملف المستقل لأنه يعمل دون إنترنت */
   iepReader: IepReader | undefined;
   onChange: (key: string, value: string) => void;
-  onApplyIep: (values: Values) => void;
+  onApplyIep: (planId: string, values: Values, mode: "fill" | "replace") => void;
+  onReadFile: (attachmentId: string) => void;
   onAttach: (attachment: Attachment) => void;
   onDetach: (attachmentId: string) => void;
   onExport: (mode: "pdf" | "word") => void;
@@ -139,6 +156,7 @@ export function IepWizard({
   const [index, setIndex] = useState(() =>
     Math.max(0, IEP_STEPS.findIndex((item) => item.id === initialStep)),
   );
+  const [official, setOfficial] = useState(false);
   const step = IEP_STEPS[index];
   if (!FORM || !step) return null;
 
@@ -169,6 +187,10 @@ export function IepWizard({
           );
         })}
         <span className="ms-auto flex flex-wrap gap-1.5">
+          <Button onClick={() => setOfficial((value) => !value)} aria-expanded={official}>
+            <Eye aria-hidden="true" />
+            {official ? "إغلاق المعاينة" : "معاينة المستند الرسمي"}
+          </Button>
           <Button variant="outline" onClick={() => onExport("pdf")}>
             <Printer aria-hidden="true" />
             طباعة خطة {planLabel}
@@ -181,6 +203,11 @@ export function IepWizard({
       <p className="text-sm text-muted-foreground">
         الطباعة تشمل خطة {planLabel} كاملة مع جدول حصصها وسجل المتابعة بحسب المهارة.
       </p>
+      {official && (
+        <div role="region" aria-label={`المستند الرسمي لخطة ${planLabel}`} className="my-3 overflow-x-auto rounded-xl border-2 bg-card p-4 text-foreground shadow-soft sm:p-8">
+          <CaseReport screen student={student} data={caseFile} formIds={[formId]} sessions={sessions} />
+        </div>
+      )}
       <p className="text-sm leading-relaxed text-muted-foreground">
         لكل مادة خطة مستقلة داخل ملف الطالبة نفسه. خمس خطوات تعبّئ «نموذج رقم (9): البرنامج التربوي الفردي — {planLabel}» في ملف حالة هذه الطالبة. ما تكتبينه
         هنا يظهر في ملف الحالة، وما عُبّئ هناك أو من ملف PDF يظهر هنا · المعبّأ {all.filled} من{" "}
@@ -245,7 +272,13 @@ export function IepWizard({
                 attached={[...pdfs, ...otherPdfs]}
                 reader={iepReader}
                 formId={formId}
+                caseFile={caseFile}
                 onApply={onApplyIep}
+                onRead={onReadFile}
+                onPreview={(planId) => {
+                  if (planId !== formId) onPlan(planId);
+                  else setOfficial(true);
+                }}
               />
             ) : (
               <p className="rounded-xl border bg-muted p-3 text-sm leading-relaxed">

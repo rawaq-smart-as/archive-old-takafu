@@ -135,6 +135,8 @@ export interface Attachment {
   name: string;
   size: number;
   addedAt: string;
+  /** متى قرأ الوكيل هذا الملف وأضاف خطته، حتى لا يُعرض للقراءة ثانية */
+  readAt?: string;
 }
 
 /** ملف طالبة يُستورد إلى المنصة على جهاز المعلمة: بياناتها ونماذجها ومرفقاتها. */

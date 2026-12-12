@@ -501,3 +501,25 @@ export const IEP_PHRASES: Record<string, string[]> = {
     "تحتاج إلى وسائل محسوسة لفهم المفاهيم المجردة.",
   ],
 };
+
+export type FieldBlock =
+  | { kind: "heading"; label: string }
+  | { kind: "note"; text: string }
+  | { kind: "table"; field: Extract<CaseField, { kind: "table" }> }
+  | { kind: "rows"; fields: { id: string; label: string }[] };
+
+/** يجمع الحقول النصية المتتالية في فقرة واحدة تُعرض جدولاً (البند | البيان) كما في المستندات الرسمية. */
+export function fieldBlocks(fields: CaseField[]): FieldBlock[] {
+  const blocks: FieldBlock[] = [];
+  for (const field of fields) {
+    if (field.kind === "heading") blocks.push({ kind: "heading", label: field.label });
+    else if (field.kind === "note") blocks.push({ kind: "note", text: field.text });
+    else if (field.kind === "table") blocks.push({ kind: "table", field });
+    else {
+      const last = blocks[blocks.length - 1];
+      if (last?.kind === "rows") last.fields.push({ id: field.id, label: field.label });
+      else blocks.push({ kind: "rows", fields: [{ id: field.id, label: field.label }] });
+    }
+  }
+  return blocks;
+}

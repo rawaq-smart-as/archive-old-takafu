@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  fieldBlocks,
   CASE_FORMS,
   CASE_SOURCES,
   DAY_PERIODS,
@@ -239,6 +240,7 @@ export function CaseFile({
   onDetach,
   iepReader,
   onApplyIep,
+  onReadFile,
   initialFormId,
   onOpenWizard,
 }: {
@@ -251,7 +253,8 @@ export function CaseFile({
   onAttach: (formId: string, attachment: Attachment) => void;
   onDetach: (formId: string, attachmentId: string) => void;
   iepReader: IepReader | undefined;
-  onApplyIep: (formId: string, values: Record<string, string>) => void;
+  onApplyIep: (formId: string, values: Record<string, string>, mode: "fill" | "replace") => void;
+  onReadFile: (attachmentId: string) => void;
   /** نموذج يُفتح مباشرة عند القدوم من «الخطة الفردية» */
   initialFormId?: string | null | undefined;
   onOpenWizard?: ((formId: string, stepId?: string) => void) | undefined;
@@ -351,7 +354,9 @@ export function CaseFile({
                     ]}
                     reader={iepReader}
                     formId={form.id}
-                    onApply={(values) => onApplyIep(form.id, values)}
+                    caseFile={data}
+                    onApply={onApplyIep}
+                    onRead={onReadFile}
                   />
                 </div>
               )}
@@ -489,37 +494,59 @@ export function CaseReport({
   data,
   formIds,
   sessions,
+  screen,
 }: {
   student: Student;
   data: CaseFileData;
   formIds: string[];
   /** سجل الحصص؛ يُطبع منه سجل المتابعة بحسب المهارة بعد خطة كل مادة */
   sessions?: ToolRecord[];
+  /** معاينة على الشاشة للمستند الرسمي نفسه، لا عنصر الطباعة */
+  screen?: boolean;
 }) {
   const forms = CASE_FORMS.filter((f) => formIds.includes(f.id));
   return (
-    <div id="masarat-report" className="report print-only" dir="rtl">
+    <div {...(screen ? {} : { id: "masarat-report" })} className={screen ? "report report-screen" : "report print-only"} dir="rtl">
       {forms.map((form) => {
         const values = data[form.id] ?? {};
         return (
           <div key={form.id} className="report-form">
-            <p>
-              {SCHOOL} — برنامج يسير التعليمي — نموذج رقم ({form.number})
-            </p>
+            <div className="report-head">
+              <p>
+                المملكة العربية السعودية
+                <br />
+                وزارة التعليم
+                <br />
+                {SCHOOL}
+              </p>
+              <p>
+                برنامج يسير التعليمي
+                <br />
+                نموذج رقم ({form.number})
+              </p>
+            </div>
             <h1>{form.title}</h1>
-            <p>
-              اسم الطالبة: {student.name} — الصف: {student.grade}
-            </p>
-            {form.fields.map((field, i) => {
-              if (field.kind === "heading") return <h2 key={i}>{field.label}</h2>;
-              if (field.kind === "note") {
+            <table className="report-kv">
+              <tbody>
+                <tr>
+                  <th>اسم الطالبة</th>
+                  <td>{student.name}</td>
+                  <th>الصف</th>
+                  <td>{student.grade}</td>
+                </tr>
+              </tbody>
+            </table>
+            {fieldBlocks(form.fields).map((block, i) => {
+              if (block.kind === "heading") return <h2 key={i}>{block.label}</h2>;
+              if (block.kind === "note") {
                 return (
                   <p key={i} className="report-field">
-                    {field.text}
+                    {block.text}
                   </p>
                 );
               }
-              if (field.kind === "table") {
+              if (block.kind === "table") {
+                const field = block.field;
                 return (
                   <div key={i}>
                     <h2>{field.label}</h2>
@@ -547,10 +574,16 @@ export function CaseReport({
                 );
               }
               return (
-                <p key={i} className="report-field">
-                  <strong>{field.label}: </strong>
-                  {values[field.id] ?? BLANK}
-                </p>
+                <table key={i} className="report-kv">
+                  <tbody>
+                    {block.fields.map((item) => (
+                      <tr key={item.id}>
+                        <th>{item.label}</th>
+                        <td>{values[item.id] ?? "\u00a0"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               );
             })}
             {sessions && IEP_PLANS.some((plan) => plan.formId === form.id) && (
