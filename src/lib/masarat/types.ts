@@ -182,6 +182,14 @@ export type IepExtractionResult =
   | { ok: false; error: string };
 export type IepReader = (redactedText: string) => Promise<IepExtractionResult>;
 
+/** دور في محادثة المساعدة الذكية؛ النص يُرسل بعد حجب أسماء الطالبات. */
+export interface AssistantTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+export type AssistantResult = { ok: true; text: string } | { ok: false; error: string };
+export type Assistant = (input: { brief: string; turns: AssistantTurn[] }) => Promise<AssistantResult>;
+
 export interface AppState {
   students: Student[];
   activeStudentId: string | null;

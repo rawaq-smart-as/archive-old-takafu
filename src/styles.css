@@ -431,3 +431,44 @@
   margin-top: 0.25rem;
   font-size: 0.75rem;
 }
+
+/* ردود المساعدة الذكية (Markdown) */
+.assistant-md {
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+.assistant-md h1,
+.assistant-md h2,
+.assistant-md h3,
+.assistant-md h4 {
+  margin: 0.9em 0 0.3em;
+  font-weight: 800;
+  font-size: 1.05rem;
+}
+.assistant-md h1,
+.assistant-md h2 {
+  font-size: 1.15rem;
+}
+.assistant-md > :first-child {
+  margin-top: 0;
+}
+.assistant-md p {
+  margin: 0.4em 0;
+}
+.assistant-md ul,
+.assistant-md ol {
+  margin: 0.4em 0;
+  padding-inline-start: 1.5em;
+}
+.assistant-md ul {
+  list-style: disc;
+}
+.assistant-md ol {
+  list-style: arabic-indic;
+}
+.assistant-md li {
+  margin: 0.15em 0;
+}
+.assistant-md hr {
+  margin: 0.8em 0;
+}

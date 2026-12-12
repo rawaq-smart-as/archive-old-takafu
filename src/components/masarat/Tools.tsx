@@ -45,6 +45,7 @@ import type { RecordTool, SectionId, ToolField } from "@/lib/masarat/tools";
 import { APPROVAL_STATUSES } from "@/lib/masarat/types";
 import type {
   AppState,
+  Assistant,
   ApprovalStatus,
   ChecklistItem,
   Student,
@@ -54,6 +55,7 @@ import { deliverFile, wordBlob } from "@/lib/masarat/browser";
 import { loadFile } from "@/lib/masarat/files";
 import { cn } from "@/lib/utils";
 
+import { AiAssistant } from "./Assistant";
 import { Attachments } from "./Attachments";
 import { QuizGame } from "./Games";
 import { SectionIcon } from "./icons";
@@ -1198,7 +1200,7 @@ function AssistantTool({ state }: { state: AppState }) {
   const files = Object.values(state.attachments).flatMap((slots) => Object.values(slots).flat());
   return (
     <>
-      <Section icon="💬" title="المساعد">
+      <Section icon="❓" title="أسئلة عن استخدام المنصة">
         <p className="text-muted-foreground">
           اختاري سؤالاً لتظهر إجابته. إجابات ثابتة أعدّتها المنصة، وليست محادثة مفتوحة.
         </p>
@@ -1393,6 +1395,7 @@ export function ToolView({
   state,
   update,
   student,
+  assistant,
   onView,
   onOpenForm,
   onPrintPerformance,
@@ -1401,6 +1404,7 @@ export function ToolView({
   state: AppState;
   update: Update;
   student: Student;
+  assistant: Assistant | undefined;
   onView: (view: SectionId) => void;
   onOpenForm: OpenForm;
   onPrintPerformance: (images: EvidenceImages) => void;
@@ -1438,6 +1442,12 @@ export function ToolView({
   if (view === "calendar") return <CalendarTool state={state} update={update} />;
   if (view === "survey") return <SurveyTool state={state} update={update} />;
   if (view === "about") return <AboutTool />;
-  if (view === "assistant") return <AssistantTool state={state} />;
+  if (view === "assistant")
+    return (
+      <>
+        <AiAssistant key={`ai-${student.id}`} state={state} update={update} student={student} assistant={assistant} />
+        <AssistantTool state={state} />
+      </>
+    );
   return null;
 }

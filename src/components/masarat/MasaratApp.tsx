@@ -53,6 +53,7 @@ import type {
   Attachment,
   Grade,
   IepReader,
+  Assistant,
   Lesson,
   LessonRecord,
   Planner,
@@ -410,12 +411,14 @@ export function MasaratApp({
   standalone = false,
   planner,
   iepReader,
+  assistant,
   view,
   onView,
 }: {
   standalone?: boolean;
   planner?: Planner;
   iepReader?: IepReader;
+  assistant?: Assistant;
   /** القسم المفتوح حين يحفظه الرابط؛ بدونه تحفظه الصفحة نفسها (الملف المستقل) */
   view?: string | undefined;
   onView?: (view: SectionId) => void;
@@ -451,6 +454,7 @@ export function MasaratApp({
         standalone={standalone}
         planner={planner}
         iepReader={iepReader}
+        assistant={assistant}
         view={section}
         onView={openSection}
       />
@@ -464,6 +468,7 @@ function Workspace({
   standalone,
   planner,
   iepReader,
+  assistant,
   view,
   onView,
 }: {
@@ -472,6 +477,7 @@ function Workspace({
   standalone: boolean;
   planner: Planner | undefined;
   iepReader: IepReader | undefined;
+  assistant: Assistant | undefined;
   view: SectionId;
   onView: (view: SectionId) => void;
 }) {
@@ -835,6 +841,7 @@ function Workspace({
               state={state}
               update={update}
               student={student}
+              assistant={assistant}
               onView={onView}
               onOpenForm={(formId) => {
                 setCaseForm(formId);

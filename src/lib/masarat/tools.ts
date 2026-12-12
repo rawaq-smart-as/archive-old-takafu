@@ -63,7 +63,7 @@ export const SECTIONS: SectionInfo[] = [
   { id: "curriculum", label: "المنهج", icon: "🧭", hint: "مهارات كل مادة ومستوى بلوم والاستراتيجية", student: false },
   { id: "cases", label: "الحالات", icon: "📁", hint: "ملف الحالة بالنماذج المعتمدة لكل طالبة", student: true },
   { id: "distribution", label: "التوزيع", icon: "📅", hint: "توزيع الدروس على الأسابيع وتحضيرها", student: false },
-  { id: "assistant", label: "المساعد", icon: "💬", hint: "إجابات جاهزة عن استخدام المنصة وحفظ الملفات", student: false },
+  { id: "assistant", label: "المساعدة الذكية", icon: "💬", hint: "وكيلة تحضّر الدروس وتنسّقها وتبتكر أنشطة كجسر مبسط للمهارات، من خطة كل طالبة", student: true },
   { id: "about", label: "عن المنصة", icon: "ℹ️", hint: "ترتيب العمل المقترح وملاحظات المنصة", student: false },
   { id: "survey", label: "الاستبيان", icon: "⭐", hint: "تقييمكِ للمنصة وملاحظاتكِ", student: false },
   { id: "performance", label: "شواهد الأداء", icon: "🏆", hint: "شواهد الأداء الوظيفي للمعلمة: من المنصة ومن الصور وملفات PDF", student: false },

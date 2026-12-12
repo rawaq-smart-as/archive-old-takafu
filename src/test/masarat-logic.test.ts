@@ -4,6 +4,8 @@ import { lessonsFor } from "@/lib/masarat/lessons";
 import { CASE_FORMS, IEP_PLANS, IEP_STEPS } from "@/lib/masarat/caseForms";
 import {
   fieldsProgress,
+  hideStudentNames,
+  assistantBrief,
   sessionSchedule,
   completedSessions,
   teacherTimetable,
@@ -501,5 +503,35 @@ describe("شواهد الأداء الوظيفي", () => {
     expect(evidenceCount(state, { kind: "followed" })).toBe(1);
     expect(evidenceCount(state, { kind: "records", tool: "contact" })).toBe(1);
     expect(evidenceCount(state, { kind: "iepPlans" })).toBe(1);
+  });
+});
+
+describe("المساعدة الذكية", () => {
+  it("تحجب اسم الطالبة كاملاً أو جزءاً منه ولا تمس كلمات أخرى", () => {
+    const out = hideStudentNames("حضّري درساً لغلا البقمي ثم راجعي مع غلا. الغلاء مرتفع", ["غلا البقمي"]);
+    expect(out).not.toContain("غلا البقمي");
+    expect(out).not.toMatch(/(^|\s)غلا[.\s]/);
+    expect(out).toContain("الطالبة");
+    expect(out).toContain("الغلاء");
+  });
+
+  it("ملخص الطالبة يحمل صفها وأهداف خطتها ومهاراتها دون اسمها", () => {
+    let state = addStudents(defaultState(), ["سارة القحطاني"], "أول متوسط", "s");
+    const id = state.students[state.students.length - 1]!.id;
+    state = setCaseValue(state, id, "iep", "longGoal", "أن تقرأ سارة القحطاني نصاً قصيراً");
+    state = setCaseValue(state, id, "iep", "goals.0.0", "تمييز المثنى");
+    state = saveToolRecord(
+      state,
+      "sessions",
+      { id: "x1", studentId: id, values: { subject: "لغتي الخالدة", lesson: "المثنى", date: "2026-10-29", prep: "نعم" } },
+      false,
+      "2026-10-29T00:00:00Z",
+    );
+    const brief = assistantBrief(state, state.students[state.students.length - 1]!, IEP_PLANS);
+    expect(brief).toContain("أول متوسط");
+    expect(brief).toContain("تمييز المثنى");
+    expect(brief).toContain("- المثنى");
+    expect(brief).not.toContain("سارة");
+    expect(brief).not.toContain("القحطاني");
   });
 });

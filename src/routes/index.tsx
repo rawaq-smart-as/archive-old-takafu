@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 
 import { MasaratApp } from "@/components/masarat/MasaratApp";
-import { extractIndividualPlan, generateInterventionPlan } from "@/lib/masarat/plan.functions";
+import { askAssistant, extractIndividualPlan, generateInterventionPlan } from "@/lib/masarat/plan.functions";
 
 const TITLE = "منصة تكافؤ — برنامج يسير: تجسير المهارات";
 const DESCRIPTION =
@@ -27,12 +27,14 @@ export const Route = createFileRoute("/")({
 function Index() {
   const plan = useServerFn(generateInterventionPlan);
   const readIep = useServerFn(extractIndividualPlan);
+  const ask = useServerFn(askAssistant);
   const { view } = Route.useSearch();
   const navigate = Route.useNavigate();
   return (
     <MasaratApp
       planner={(input) => plan({ data: input })}
       iepReader={(text) => readIep({ data: text })}
+      assistant={(input) => ask({ data: input })}
       view={view}
       onView={(next) => void navigate({ to: ".", search: next === "home" ? {} : { view: next } })}
     />

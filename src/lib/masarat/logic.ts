@@ -1035,3 +1035,69 @@ export function sessionSchedule(
   const ok = !period || scheduled.includes(period);
   return { ...base, scheduled, status: ok ? "ok" : "period" };
 }
+
+/** يستبدل أسماء الطالبات (كاملة أو كلمة منها) بكلمة «الطالبة»، ويحجب البريد والأرقام الطويلة، قبل إرسال أي نص إلى النموذج. */
+export function hideStudentNames(text: string, names: string[]): string {
+  const parts = names
+    .flatMap((name) => [name.trim().replace(/\s+/g, " "), ...name.trim().split(/\s+/)])
+    .filter((name) => name.length >= 3)
+    .sort((a, b) => b.length - a.length);
+  let clean = text.normalize("NFKC");
+  for (const name of new Set(parts)) {
+    const pattern = escapeRegExp(name).replace(/ /g, "\\s+").replace(/لا/g, "(?:لا|ال)");
+    clean = clean.replace(
+      new RegExp(`(?<![\\u0621-\\u064A])([ولبكف]?)${pattern}(?![\\u0621-\\u064A])`, "g"),
+      (_match, prefix: string) => (prefix ? `${prefix === "ل" || prefix === "ب" || prefix === "ك" ? `${prefix}ـ` : prefix}الطالبة` : "الطالبة"),
+    );
+  }
+  return clean
+    .replace(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g, "[بريد محجوب]")
+    .replace(/[0-9٠-٩]{7,}/g, "[رقم محجوب]");
+}
+
+export const ASSISTANT_SAVED_ID = "assistant-saved";
+const BRIEF_LIMIT = 12_000;
+
+/**
+ * ملخص ما حفظته المعلمة عن طالبة واحدة ليعتمد عليه الوكيل: صفها، وأهداف خطة كل مادة،
+ * وسجل متابعة مهاراتها. بلا اسم ولا هوية، وأسماء كل الطالبات تُحجب من النص.
+ */
+export function assistantBrief(state: AppState, student: Student, plans: { formId: string; label: string }[]): string {
+  const lines: string[] = [`الصف: ${student.grade}`];
+  const sessions = toolRecords(state, "sessions", student.id);
+  for (const plan of plans) {
+    const values = caseValues(state, student.id, plan.formId);
+    const block: string[] = [];
+    const put = (label: string, key: string) => {
+      const value = (values[key] ?? "").trim();
+      if (value) block.push(`${label}: ${value.slice(0, 700)}`);
+    };
+    put("الهدف بعيد المدى", "longGoal");
+    put("نقاط القوة", "strengths");
+    put("نقاط الاحتياج", "needs");
+    put("تكييف المنهج", "adaptCurriculum");
+    const goals: string[] = [];
+    for (let row = 0; row < 12; row++) {
+      const short = (values[tableKey("goals", row, 0)] ?? "").trim();
+      const teach = (values[tableKey("goals", row, 1)] ?? "").trim();
+      if (short || teach) goals.push(`${goals.length + 1}. ${short}${teach ? ` — تدريسية: ${teach}` : ""}`.slice(0, 500));
+    }
+    if (goals.length) block.push("الأهداف قصيرة المدى:", ...goals);
+    const follow = followUpBySkill(sessions, student.id, plan.formId);
+    if (follow.length) {
+      block.push("سجل متابعة المهارات (الحصص المحفوظة):");
+      for (const group of follow) {
+        const notes = group.rows
+          .map((row) => (row.record.values["follow"] ?? "").trim())
+          .filter(Boolean)
+          .join("؛ ");
+        block.push(
+          `- ${group.skill}: ${group.rows.length} حصة، المتحقق ${group.done}${group.lastDone ? `، آخر تحقق ${group.lastDone}` : ""}${notes ? `، ملاحظات المتابعة: ${notes.slice(0, 300)}` : ""}`,
+        );
+      }
+    }
+    if (block.length) lines.push("", `[خطة ${plan.label}]`, ...block);
+  }
+  const brief = hideStudentNames(lines.join("\n"), state.students.map((item) => item.name));
+  return brief.length > BRIEF_LIMIT ? `${brief.slice(0, BRIEF_LIMIT)}…` : brief;
+}
