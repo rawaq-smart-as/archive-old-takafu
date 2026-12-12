@@ -1,3 +1,4 @@
+import { Printer } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -167,7 +168,19 @@ export function IepWizard({
             </Button>
           );
         })}
+        <span className="ms-auto flex flex-wrap gap-1.5">
+          <Button variant="outline" onClick={() => onExport("pdf")}>
+            <Printer aria-hidden="true" />
+            طباعة خطة {planLabel}
+          </Button>
+          <Button variant="ghost" onClick={() => onExport("word")}>
+            خطة {planLabel} Word
+          </Button>
+        </span>
       </div>
+      <p className="text-sm text-muted-foreground">
+        الطباعة تشمل خطة {planLabel} كاملة مع جدول حصصها وسجل المتابعة بحسب المهارة.
+      </p>
       <p className="text-sm leading-relaxed text-muted-foreground">
         لكل مادة خطة مستقلة داخل ملف الطالبة نفسه. خمس خطوات تعبّئ «نموذج رقم (9): البرنامج التربوي الفردي — {planLabel}» في ملف حالة هذه الطالبة. ما تكتبينه
         هنا يظهر في ملف الحالة، وما عُبّئ هناك أو من ملف PDF يظهر هنا · المعبّأ {all.filled} من{" "}

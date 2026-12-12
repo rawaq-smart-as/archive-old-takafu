@@ -1,4 +1,5 @@
 import {
+  Archive,
   ArrowRightLeft,
   Award,
   BadgeCheck,
@@ -70,6 +71,7 @@ const ICONS: Record<string, [LucideIcon, Tone]> = {
   meetings: [CalendarClock, "amber"],
   "teacher-table": [CalendarCheck, "blue"],
   exit: [DoorOpen, "rose"],
+  archive: [Archive, "violet"],
   transfer: [ArrowRightLeft, "violet"],
   tasks: [ListChecks, "green"],
   events: [Megaphone, "rose"],

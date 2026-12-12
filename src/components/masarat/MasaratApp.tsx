@@ -1072,7 +1072,12 @@ function Workspace({
       {jobPlan ? (
         <PlanReport student={student} entry={jobPlan} />
       ) : job && job.formIds.length > 0 ? (
-        <CaseReport student={student} data={caseData} formIds={job.formIds} />
+        <CaseReport
+          student={student}
+          data={caseData}
+          formIds={job.formIds}
+          sessions={state.tools.records["sessions"] ?? []}
+        />
       ) : (
         <Report student={student} entries={entries} />
       )}

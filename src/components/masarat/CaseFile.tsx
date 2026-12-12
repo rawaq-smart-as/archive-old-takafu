@@ -14,8 +14,8 @@ import {
   isIepForm,
 } from "@/lib/masarat/caseForms";
 import type { CaseField, CaseForm } from "@/lib/masarat/caseForms";
-import { studentTimetable, tableKey } from "@/lib/masarat/logic";
-import type { Attachment, IepReader, Student } from "@/lib/masarat/types";
+import { achievementDate, dayName, followUpBySkill, hijriDate, studentTimetable, tableKey } from "@/lib/masarat/logic";
+import type { Attachment, IepReader, Student, ToolRecord } from "@/lib/masarat/types";
 import { cn } from "@/lib/utils";
 
 import { Attachments } from "./Attachments";
@@ -439,15 +439,62 @@ export function CaseFile({
 
 const BLANK = "……………………";
 
+/** سجل المتابعة بحسب المهارة للطباعة: حصص كل مهارة في خطة المادة بتاريخ تحققها وشاهدها. */
+function FollowUpReport({ records, studentId, planId }: { records: ToolRecord[]; studentId: string; planId: string }) {
+  const skills = followUpBySkill(records, studentId, planId);
+  return (
+    <div>
+      <h2>سجل المتابعة بحسب المهارة</h2>
+      {skills.length === 0 ? (
+        <p className="report-field">لا توجد حصص مسجلة لهذه المادة.</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>م</th>
+              <th>المهارة / الدرس</th>
+              <th>الهدف</th>
+              <th>اليوم والتاريخ</th>
+              <th>الحصة</th>
+              <th>الحالة</th>
+              <th>الشاهد وملاحظة المتابعة</th>
+            </tr>
+          </thead>
+          <tbody>
+            {skills.flatMap((skill) => skill.rows.map((row) => ({ skill, row }))).map(({ skill, row }, i) => {
+              const v = row.record.values;
+              const period = (achievementDate(v)?.source === "report" ? v["donePeriod"] : v["period"]) ?? "";
+              return (
+                <tr key={row.record.id}>
+                  <td>{i + 1}</td>
+                  <td>{skill.skill}</td>
+                  <td>{(v["goal"] ?? "").trim() || "\u00a0"}</td>
+                  <td>{row.date ? `${dayName(row.date)} ${hijriDate(row.date)} (${row.date})` : "بلا تاريخ"}</td>
+                  <td>{period || "\u00a0"}</td>
+                  <td>{row.documented ? "متحققة" : "لم تتحقق بعد"}</td>
+                  <td>{[v["evidence"], v["follow"]].filter(Boolean).join(" — ") || "\u00a0"}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
 /** نماذج ملف الحالة للطباعة PDF والتصدير Word، للطالبة المختارة فقط. */
 export function CaseReport({
   student,
   data,
   formIds,
+  sessions,
 }: {
   student: Student;
   data: CaseFileData;
   formIds: string[];
+  /** سجل الحصص؛ يُطبع منه سجل المتابعة بحسب المهارة بعد خطة كل مادة */
+  sessions?: ToolRecord[];
 }) {
   const forms = CASE_FORMS.filter((f) => formIds.includes(f.id));
   return (
@@ -506,6 +553,9 @@ export function CaseReport({
                 </p>
               );
             })}
+            {sessions && IEP_PLANS.some((plan) => plan.formId === form.id) && (
+              <FollowUpReport records={sessions} studentId={student.id} planId={form.id} />
+            )}
             <p className="report-signs">
               {form.signatures.map((s) => `${s}: ${BLANK}`).join("     ")}
             </p>

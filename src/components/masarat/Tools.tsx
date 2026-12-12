@@ -1,4 +1,4 @@
-import { ArrowRight, Pencil, Plus, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowRight, Download, Eye, EyeOff, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 
@@ -19,6 +19,7 @@ import {
   planApproval,
   removeToolRecord,
   saveToolRecord,
+  setToolValue,
   schoolWeeks,
   setApprovalStatus,
   todayIso,
@@ -42,6 +43,7 @@ import type {
   Student,
   ToolRecord,
 } from "@/lib/masarat/types";
+import { deliverFile, wordBlob } from "@/lib/masarat/browser";
 import { cn } from "@/lib/utils";
 
 import { QuizGame } from "./Games";
@@ -197,6 +199,57 @@ function recordTitle(tool: RecordTool, record: ToolRecord): string {
   return parts.length > 0 ? parts.join(" · ") : "سجل بلا عنوان";
 }
 
+const SHEET_SCHOOL = "متوسطة فاطمة بنت الخطاب — برنامج يسير التعليمي";
+const SHEET_SIGNS = ["معلمة صعوبات التعلم", "مديرة المدرسة"];
+
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function sheetRows(tool: RecordTool, record: ToolRecord): { label: string; value: string }[] {
+  return tool.fields
+    .map((field) => ({ label: field.label, value: record.values[field.id] ?? "" }))
+    .filter((row) => row.value);
+}
+
+/** السجل كمستند Word: ترويسة المدرسة والعنوان والحقول المعبّأة ومساحة التوقيع. */
+function sheetHtml(tool: RecordTool, record: ToolRecord, studentName: string | null): string {
+  const rows = sheetRows(tool, record)
+    .map((row) => `<tr><th style="width:30%">${escapeHtml(row.label)}</th><td>${escapeHtml(row.value).replace(/\n/g, "<br>")}</td></tr>`)
+    .join("");
+  const who = studentName ? `<p>اسم الطالبة: ${escapeHtml(studentName)}</p>` : "";
+  const signs = SHEET_SIGNS.map((sign) => `${sign}: ……………………`).join("&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;");
+  return `<p>${SHEET_SCHOOL}</p><h1>${escapeHtml(tool.title)}</h1>${who}<table>${rows}</table><p style="margin-top:24pt">${signs}</p>`;
+}
+
+/** معاينة السجل كما سيُنزَّل. */
+function RecordSheet({ tool, record, studentName }: { tool: RecordTool; record: ToolRecord; studentName: string | null }) {
+  return (
+    <div aria-label={`معاينة ${recordTitle(tool, record)}`} role="region" className="mt-2 rounded-xl border-2 bg-card p-4 leading-relaxed">
+      <p className="text-sm text-muted-foreground">{SHEET_SCHOOL}</p>
+      <h4 className="mt-1 text-lg font-extrabold">{tool.title}</h4>
+      {studentName && <p>اسم الطالبة: {studentName}</p>}
+      <table className="mt-2 w-full border-collapse text-sm">
+        <tbody>
+          {sheetRows(tool, record).map((row) => (
+            <tr key={row.label} className="border align-top">
+              <th scope="row" className="w-1/3 border bg-muted p-2 text-start font-bold">
+                {row.label}
+              </th>
+              <td className="whitespace-pre-wrap border p-2">{row.value}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-6 flex flex-wrap gap-x-10 gap-y-2 text-sm">
+        {SHEET_SIGNS.map((sign) => (
+          <span key={sign}>{sign}: ……………………</span>
+        ))}
+      </p>
+    </div>
+  );
+}
+
 /** قسم بسجلات قابلة للتحرير (محاضر، تطوير، اختبارات، منهج، توزيع) يُرسم من بياناته. */
 function RecordsTool({
   tool,
@@ -214,6 +267,14 @@ function RecordsTool({
   const [draft, setDraft] = useState<{ id: string; values: Record<string, string> } | null>(null);
   const [playing, setPlaying] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [archive, setArchive] = useState(false);
+  const [shown, setShown] = useState<string | null>(null);
+  const studentName = tool.perStudent ? student.name : null;
+  const filed = (record: ToolRecord) => Boolean(record.values["archived"]);
+  const setFiled = (record: ToolRecord, value: string) =>
+    update((s) => setToolValue(s, tool.id, record.id, "archived", value, new Date().toISOString()));
+  const ordered = [...records.filter((record) => !filed(record)), ...records.filter(filed)];
+  const menu = tool.cards !== undefined && !archive && !draft;
 
   const save = () => {
     if (!draft) return;
@@ -232,6 +293,7 @@ function RecordsTool({
     );
     setProblem(null);
     setDraft(null);
+    setArchive(true);
   };
 
   return (
@@ -239,7 +301,7 @@ function RecordsTool({
       icon={tool.icon}
       title={tool.perStudent ? `${tool.title} — ${student.name}` : tool.title}
       action={
-        !draft && (
+        !draft && !menu && (
           <Button onClick={() => setDraft({ id: newId(tool.id), values: {} })}>
             <Plus aria-hidden="true" />
             {tool.addLabel}
@@ -248,6 +310,50 @@ function RecordsTool({
       }
     >
       <p className="leading-relaxed text-muted-foreground">{tool.intro}</p>
+      {tool.pickStudent && (
+        <div className="mt-3 rounded-2xl border bg-background p-3">
+          <Label htmlFor={`${tool.id}-student`} className="font-bold">
+            اختاري الطالبة
+          </Label>
+          <select
+            id={`${tool.id}-student`}
+            value={student.id}
+            onChange={(event) => {
+              const id = event.target.value;
+              update((s) => ({ ...s, activeStudentId: id }));
+            }}
+            className={cn(FIELD_CLASS, "mt-1")}
+          >
+            {state.students.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      {tool.cards && menu && (
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <IconCard
+            icon={tool.id}
+            title={tool.cards.fill.title}
+            hint={tool.cards.fill.hint}
+            onClick={() => setDraft({ id: newId(tool.id), values: {} })}
+          />
+          <IconCard
+            icon="archive"
+            title={tool.cards.archive.title}
+            hint={`${tool.cards.archive.hint} · ${records.length} محفوظ`}
+            onClick={() => setArchive(true)}
+          />
+        </div>
+      )}
+      {tool.cards && archive && !draft && (
+        <Button variant="outline" className="mt-3" onClick={() => setArchive(false)}>
+          <ArrowRight aria-hidden="true" />
+          العودة إلى {tool.title}
+        </Button>
+      )}
       {tool.draftNote && (
         <p className="mt-2 rounded-xl bg-accent px-3 py-2 text-sm font-bold text-accent-foreground">
           ⚠️ {tool.draftNote}
@@ -277,7 +383,10 @@ function RecordsTool({
             </p>
           )}
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button onClick={save}>حفظ</Button>
+            <Button onClick={save}>
+              <Save aria-hidden="true" />
+              حفظ
+            </Button>
             <Button
               variant="outline"
               onClick={() => {
@@ -290,22 +399,27 @@ function RecordsTool({
           </div>
         </div>
       )}
-      {records.length === 0 && !draft ? (
+      {menu ? null : records.length === 0 && !draft ? (
         <p className="mt-3 rounded-xl bg-muted p-4 text-center">
           لا توجد سجلات بعد. اضغطي «{tool.addLabel}».
         </p>
       ) : (
         <ul className="mt-3 space-y-2">
-          {records.map((record) => {
+          {ordered.map((record) => {
             const questions = tool.quizField
               ? parseQuestionLines(record.values[tool.quizField] ?? "")
               : [];
             return (
-              <li key={record.id} className="rounded-xl border bg-background p-3">
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+              <li key={record.id} className={cn("rounded-xl border bg-background p-3", filed(record) && "bg-muted")}>
+                <div className="grid gap-2">
                   <div className="min-w-0">
                     <p className="font-bold">
                       {recordTitle(tool, record)}
+                      {filed(record) && (
+                        <span className="ms-2 rounded-full border px-2 py-0.5 text-xs font-medium">
+                          مؤرشف {record.values["archived"]}
+                        </span>
+                      )}
                       {(tool.id === "sessions" ? achievementDate(record.values)?.date : record.values["done"]) && (
                         <span className="ms-2 rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">
                           منجز {tool.id === "sessions" ? achievementDate(record.values)?.date : record.values["done"]}
@@ -319,7 +433,7 @@ function RecordsTool({
                       {tool.fields
                         .filter(
                           (field) =>
-                            !tool.titleFields.includes(field.id) && record.values[field.id],
+                            !tool.titleFields.includes(field.id) && record.values[field.id] && shown !== record.id,
                         )
                         .map((field) => (
                           <div key={field.id}>
@@ -333,18 +447,49 @@ function RecordsTool({
                         ))}
                     </dl>
                   </div>
-                  <div className="flex shrink-0 gap-1">
+                  <div className="flex flex-wrap gap-1" role="group" aria-label={`إجراءات ${recordTitle(tool, record)}`}>
                     <Button
-                      size="icon"
-                      variant="ghost"
+                      size="sm"
+                      variant="outline"
+                      aria-expanded={shown === record.id}
+                      onClick={() => setShown(shown === record.id ? null : record.id)}
+                    >
+                      {shown === record.id ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                      {shown === record.id ? "إغلاق المعاينة" : "معاينة"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={filed(record)}
                       aria-label={`تعديل ${recordTitle(tool, record)}`}
                       onClick={() => setDraft({ id: record.id, values: { ...record.values } })}
                     >
                       <Pencil aria-hidden="true" />
+                      تعديل
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        const name = `${tool.title}${studentName ? `-${studentName}` : ""}`;
+                        void deliverFile(wordBlob(name, sheetHtml(tool, record, studentName)), `${name}.doc`);
+                      }}
+                    >
+                      <Download aria-hidden="true" />
+                      تنزيل
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setFiled(record, filed(record) ? "" : todayIso())}
+                    >
+                      {filed(record) ? <ArchiveRestore aria-hidden="true" /> : <Archive aria-hidden="true" />}
+                      {filed(record) ? "إلغاء الأرشفة" : "أرشفة"}
                     </Button>
                     <Button
                       size="icon"
                       variant="ghost"
+                      disabled={filed(record)}
                       aria-label={`حذف ${recordTitle(tool, record)}`}
                       onClick={() => {
                         if (window.confirm(`حذف «${recordTitle(tool, record)}»؟`)) {
@@ -356,6 +501,7 @@ function RecordsTool({
                     </Button>
                   </div>
                 </div>
+                {shown === record.id && <RecordSheet tool={tool} record={record} studentName={studentName} />}
                 {questions.length > 0 && (
                   <div className="mt-2">
                     <Button

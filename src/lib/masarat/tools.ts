@@ -146,6 +146,10 @@ export interface RecordTool {
   draftNote?: string;
   /** سجلات حصص تُطابَق بيومها وحصتها مع جدول حصص المادة في الخطة الفردية */
   schedule?: boolean;
+  /** بطاقتا مدخل القسم: تعبئة نموذج جديد، وأرشيف ما حُفظ */
+  cards?: { fill: { title: string; hint: string }; archive: { title: string; hint: string } };
+  /** قائمة لاختيار الطالبة داخل القسم نفسه */
+  pickStudent?: boolean;
   /** حقل أسئلة بصيغة «السؤال | خيار | خيار | رقم الإجابة» يُعرض تفاعلياً */
   quizField?: string;
 }
@@ -365,11 +369,16 @@ export const RECORD_TOOLS: RecordTool[] = [
     id: "exit",
     title: "تسهيل خروج طالبة",
     icon: "🚪",
-    intro: "عبّئي بيانات خروج الطالبة المختارة. كل ما تحفظينه يبقى هنا أرشيفاً لخطابات خروجها.",
+    intro: "عبّئي نموذج خروج الطالبة المختارة، وتابعي حالة كل خطاب من أرشيفها.",
     addLabel: "خروج جديد",
-    titleFields: ["reason", "date"],
+    titleFields: ["reason", "date", "status"],
     perStudent: true,
     keepHistory: false,
+    pickStudent: true,
+    cards: {
+      fill: { title: "تعبئة نموذج الخروج", hint: "نموذج تسهيل خروج طالبة" },
+      archive: { title: "أرشيف خطابات الخروج", hint: "متابعة خطابات تسهيل خروج الطالبات وحالتها" },
+    },
     draftNote: "صياغة المنصة وليست النموذج الرسمي؛ بانتظار التحقق من النموذج المعتمد.",
     fields: [
       { id: "date", label: "تاريخ الخروج", kind: "date" },
@@ -379,6 +388,7 @@ export const RECORD_TOOLS: RecordTool[] = [
       { id: "receiver", label: "اسم المستلم", kind: "text" },
       { id: "relation", label: "صلته بالطالبة", kind: "text" },
       { id: "returned", label: "هل عادت في اليوم نفسه؟", kind: "select", options: ["نعم", "لا"] },
+      { id: "status", label: "حالة الخطاب", kind: "select", options: ["بانتظار الاعتماد", "معتمد", "سُلّم لولي الأمر"] },
       { id: "notes", label: "ملاحظات", kind: "textarea" },
     ],
   },
@@ -391,6 +401,7 @@ export const RECORD_TOOLS: RecordTool[] = [
     titleFields: ["to", "date"],
     perStudent: true,
     keepHistory: true,
+    pickStudent: true,
     draftNote: "صياغة المنصة وليست النموذج الرسمي؛ بانتظار التحقق من النموذج المعتمد.",
     fields: [
       { id: "date", label: "تاريخ الانتقال", kind: "date" },
