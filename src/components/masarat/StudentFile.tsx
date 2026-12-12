@@ -1,7 +1,8 @@
-import { ArrowRightLeft, ClipboardList, Clock, DoorOpen, FolderOpen, Pencil, Printer } from "lucide-react";
+import { ArrowRightLeft, ClipboardList, Clock, CloudUpload, DoorOpen, FolderOpen, Pencil, Plus, Printer } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { CASE_FORMS, IEP_PLANS, isIepForm } from "@/lib/masarat/caseForms";
+import { followUpBySkill } from "@/lib/masarat/logic";
 import type { SectionId } from "@/lib/masarat/tools";
 import type { Attachment, Student, ToolRecord } from "@/lib/masarat/types";
 
@@ -56,6 +57,10 @@ export function StudentFile({
             <Button variant="outline" onClick={() => onExport("word")}>
               الملف Word
             </Button>
+            <Button variant="outline" onClick={() => onView("storage")}>
+              <CloudUpload aria-hidden="true" />
+              حفظ نسخة
+            </Button>
           </span>
         }
       >
@@ -80,14 +85,17 @@ export function StudentFile({
             انتقال طالبة
           </Button>
         </div>
-        <div className="mt-4">
-          <Timetable data={caseFile} />
-        </div>
+      </Section>
+
+      <Section icon="🗓️" title={`جدول حصص ${student.name}`}>
+        <Timetable data={caseFile} />
       </Section>
 
       {IEP_PLANS.map((plan) => {
         const form = CASE_FORMS.find((item) => item.id === plan.formId);
         if (!form) return null;
+        const planFiles = files[plan.formId] ?? [];
+        const skills = followUpBySkill(sessions, student.id, plan.formId);
         return (
           <Section
             key={plan.formId}
@@ -101,21 +109,48 @@ export function StudentFile({
             }
           >
             <div className="space-y-3">
-              <Attachments
-                label={`ملفات خطة ${plan.label}`}
-                items={files[plan.formId] ?? []}
-                onAdd={(a) => onAttach(plan.formId, a)}
-                onRemove={(id) => onDetach(plan.formId, id)}
-              />
-              <Preview fields={form.fields} values={caseFile[plan.formId] ?? {}} />
-              <CompletedLessons records={sessions} studentId={student.id} planId={plan.formId} caseFile={caseFile} />
+              <Section sub icon="📎" title={`ملفات خطة ${plan.label}`} badge={`${planFiles.length} ملف`} defaultOpen={planFiles.length > 0}>
+                <Attachments
+                  label={`ملفات خطة ${plan.label}`}
+                  items={planFiles}
+                  onAdd={(a) => onAttach(plan.formId, a)}
+                  onRemove={(id) => onDetach(plan.formId, id)}
+                />
+              </Section>
+              <Section
+                sub
+                icon="🧩"
+                title={`محتوى خطة ${plan.label} كاملاً`}
+                action={
+                  <Button size="sm" variant="outline" onClick={() => onEdit(plan.formId)}>
+                    <Pencil aria-hidden="true" />
+                    تعديل
+                  </Button>
+                }
+              >
+                <Preview fields={form.fields} values={caseFile[plan.formId] ?? {}} />
+              </Section>
+              <Section
+                sub
+                icon="📖"
+                title={`الدروس وسجل المتابعة — ${plan.label}`}
+                badge={`${skills.length} مهارة`}
+                action={
+                  <Button size="sm" variant="outline" onClick={() => onView("sessions")}>
+                    <Plus aria-hidden="true" />
+                    إضافة حصة
+                  </Button>
+                }
+              >
+                <CompletedLessons records={sessions} studentId={student.id} planId={plan.formId} caseFile={caseFile} />
+              </Section>
             </div>
           </Section>
         );
       })}
 
       {others.length > 0 && (
-        <Section icon="📎" title={`بقية ملفات ${student.name}`}>
+        <Section icon="📎" title={`بقية ملفات ${student.name}`} badge={`${others.reduce((sum, [, list]) => sum + list.length, 0)} ملف`}>
           <p className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
             <ClipboardList aria-hidden="true" className="size-4" />
             الملفات المرفقة ببقية النماذج: التحضير وتقارير التنفيذ والتوزيع والشواهد.
