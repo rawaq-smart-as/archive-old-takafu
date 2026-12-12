@@ -2,9 +2,9 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { MasaratApp } from "@/components/masarat/MasaratApp";
 
-const TITLE = "مسارات التكافؤ — برنامج يسير التعليمي";
+const TITLE = "منصة تكافؤ — برنامج يسير: تجسير المهارات";
 const DESCRIPTION =
-  "منصة متوسطة فاطمة بنت الخطاب: مسار فردي لكل طالبة في دروس الجسر بلغتي الخالدة والرياضيات، مع قياس قبلي وبعدي وسجل شواهد.";
+  "منصة متوسطة فاطمة بنت الخطاب: مسار فردي لكل طالبة في دروس تجسير المهارات بلغتي الخالدة والرياضيات، مع قياس قبلي وبعدي وسجل شواهد.";
 
 export const Route = createFileRoute("/")({
   head: () => ({

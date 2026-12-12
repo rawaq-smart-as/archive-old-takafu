@@ -177,7 +177,7 @@ function AddLessonDialog({
             <Input id="lesson-title" value={title} required onChange={(e) => setTitle(e.target.value)} />
           </div>
           <div className="space-y-1">
-            <Label htmlFor="lesson-skill">المهارة المستهدفة (IEP)</Label>
+            <Label htmlFor="lesson-skill">المهارة الجسر المستهدفة (IEP)</Label>
             <Input id="lesson-skill" value={skill} required onChange={(e) => setSkill(e.target.value)} />
           </div>
           <div className="space-y-1">
@@ -314,7 +314,7 @@ function Workspace({
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const fileName = `مسارات-التكافؤ-${student.name}`;
+  const fileName = `منصة-تكافؤ-${student.name}`;
   const exportCsv = () => void deliverFile(csvBlob(toCsv(entries)), `${fileName}.csv`);
   const exportWord = () => setJob({ formIds: [], mode: "word", name: fileName });
   const exportCase = (formIds: string[], mode: "pdf" | "word") =>
@@ -337,7 +337,7 @@ function Workspace({
           <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-6">
             <div className="flex min-w-0 items-center gap-2">
               <Logo />
-              <span className="truncate font-display text-lg font-extrabold">مسارات التكافؤ</span>
+              <span className="truncate font-display text-lg font-extrabold">منصة تكافؤ</span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               <Button
@@ -377,7 +377,7 @@ function Workspace({
               </Button>
               {!standalone && (
                 <Button size="sm" variant="outline" asChild>
-                  <a href="/downloads/masarat.html" download="مسارات-التكافؤ.html">
+                  <a href="/downloads/masarat.html" download="منصة-تكافؤ.html">
                     تنزيل المنصة HTML
                   </a>
                 </Button>
@@ -406,10 +406,10 @@ function Workspace({
             <section className="bg-hero rounded-3xl p-5 text-primary-foreground shadow-soft sm:p-8">
               <p className="text-sm font-medium opacity-90">متوسطة فاطمة بنت الخطاب</p>
               <h1 className="mt-1 text-3xl font-extrabold leading-snug sm:text-4xl">
-                مسارات التكافؤ — برنامج يسير التعليمي
+                منصة تكافؤ — برنامج يسير: تجسير المهارات
               </h1>
               <p className="mt-2 max-w-2xl leading-relaxed opacity-95">
-                لكل طالبة مسارها وسجلها الخاص، نقيس تقدمها عن نفسها خطوة بعد خطوة.
+                دروس جسر تسدّ فجوات المهارات في لغتي الخالدة والرياضيات؛ لكل طالبة مسارها وسجلها الخاص، ونقيس تقدمها عن نفسها خطوة بعد خطوة.
               </p>
               <ul className="mt-4 flex flex-wrap gap-2 text-sm">
                 {[
@@ -582,11 +582,11 @@ function Workspace({
             <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
               <div className="min-w-0">
                 <p className="text-sm font-medium text-muted-foreground">
-                  {SUBJECTS[lesson.subject].name} · درس جسر
+                  {SUBJECTS[lesson.subject].name} · درس تجسير المهارات
                 </p>
                 <h2 className="text-2xl font-extrabold leading-snug">{lesson.title}</h2>
                 <p className="mt-1 leading-relaxed">
-                  <span className="font-bold">المهارة المستهدفة (IEP): </span>
+                  <span className="font-bold">المهارة الجسر المستهدفة (IEP): </span>
                   {lesson.skill}
                 </p>
               </div>

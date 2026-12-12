@@ -331,17 +331,20 @@ export function ArchiveLog({ entries }: { entries: ArchiveEntry[] }) {
   );
 }
 
+/** مساحة توقيع يدوي فارغة لكل مسؤولة؛ لا تواقيع ولا أختام رقمية. */
+const REPORT_SIGNERS = [
+  "المعلمة / عذاء الحارثي",
+  "الوكيلة التعليمية / أ. مريم القحطاني",
+  "مديرة المدرسة / أ. أمنة الرشيدي",
+];
+
 /** تقرير الطالبة الفردي: يُطبع PDF ويُصدَّر Word. */
 export function Report({ student, entries }: { student: Student; entries: ArchiveEntry[] }) {
   const overall = studentIndex(entries);
   return (
     <div id="masarat-report" className="report print-only" dir="rtl">
-      <h1>مسارات التكافؤ — برنامج يسير التعليمي</h1>
+      <h1>منصة تكافؤ — برنامج يسير: تجسير المهارات</h1>
       <p>متوسطة فاطمة بنت الخطاب</p>
-      <p>
-        مصممة المبادرة: المعلمة / عذاء الحارثي — الوكيلة التعليمية: أ. مريم القحطاني — مديرة
-        المدرسة: أ. أمنة الرشيدي
-      </p>
       <h2>ملف الطالبة: {student.name}</h2>
       <p>
         الصف: {student.grade} — عدد الدروس المؤرشفة: {entries.length} — خط الأساس المرجعي:{" "}
@@ -372,6 +375,27 @@ export function Report({ student, entries }: { student: Student; entries: Archiv
           </tbody>
         </table>
       )}
+      <div className="keep report-signs">
+        <h2>الاعتماد والتوقيع اليدوي</h2>
+        <table>
+          <thead>
+            <tr>
+              {REPORT_SIGNERS.map((s) => (
+                <th key={s}>{s}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              {REPORT_SIGNERS.map((s) => (
+                <td key={s} className="sign-space" style={{ height: "2.4cm" }}>
+                  التوقيع:
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

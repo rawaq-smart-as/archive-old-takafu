@@ -365,3 +365,13 @@
 .report .report-signs {
   margin-top: 1.5rem;
 }
+
+.report .report-signs table {
+  table-layout: fixed;
+}
+
+.report .sign-space {
+  height: 2.4cm;
+  white-space: normal;
+  background-color: transparent;
+}

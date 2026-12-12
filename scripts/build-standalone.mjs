@@ -27,6 +27,6 @@ const bundleDir = path.join(stage, 'bundle');
 const files = await readdir(bundleDir);
 const css = await Promise.all(files.filter(f => f.endsWith('.css')).map(f => readFile(path.join(bundleDir, f), 'utf8')));
 const js = await readFile(path.join(bundleDir, 'app.js'), 'utf8');
-const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مسارات التكافؤ — برنامج يسير التعليمي</title><style>${css.join('\n').replace(/<\/style/gi, '<\\/style')}</style></head><body><div id="root"></div><noscript>فعّلي JavaScript لفتح المنصة.</noscript><script>${js.replace(/<\/script/gi, '<\\/script')}</script></body></html>`;
+const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>منصة تكافؤ — برنامج يسير: تجسير المهارات</title><style>${css.join('\n').replace(/<\/style/gi, '<\\/style')}</style></head><body><div id="root"></div><noscript>فعّلي JavaScript لفتح المنصة.</noscript><script>${js.replace(/<\/script/gi, '<\\/script')}</script></body></html>`;
 await writeFile(path.join(stage, 'masarat.html'), html);
 console.log('Standalone file:', path.join(stage, 'masarat.html'), Buffer.byteLength(html), 'bytes');
