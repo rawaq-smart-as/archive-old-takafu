@@ -136,6 +136,7 @@ export function InterventionPlanCard({
   files,
   onAttach,
   onDetach,
+  attachHint,
 }: {
   student: Student;
   lesson: Lesson;
@@ -150,6 +151,7 @@ export function InterventionPlanCard({
   files: Attachment[];
   onAttach: (attachment: Attachment) => void;
   onDetach: (attachmentId: string) => void;
+  attachHint: string;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -320,6 +322,7 @@ export function InterventionPlanCard({
             items={files}
             onAdd={onAttach}
             onRemove={onDetach}
+            hint={attachHint}
           />
         </div>
       </div>

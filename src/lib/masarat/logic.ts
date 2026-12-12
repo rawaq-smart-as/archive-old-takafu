@@ -2,6 +2,7 @@ import { CASE_FORMS } from "./caseForms";
 import { GRADES, SUBJECTS } from "./types";
 import type {
   AppState,
+  Grade,
   ArchiveEntry,
   Attachment,
   Lesson,
@@ -639,4 +640,32 @@ export function iepSuggestionValues(
   );
   rows("consult", suggestion.consult.map((x) => [x.date, x.audience, x.activity, x.outcomes]), 4);
   return values;
+}
+
+/** يقرأ أسماء الطالبات المكتوبة: اسم في كل سطر (أو بفاصلة)، دون تكرار ودون من سبقت إضافتها. */
+export function parseStudentNames(text: string, existing: string[]): string[] {
+  const seen = new Set(existing.map((name) => name.trim().replace(/\s+/g, " ")));
+  const names: string[] = [];
+  for (const part of text.split(/[\n\r,،؛;]+/)) {
+    const name = part.trim().replace(/\s+/g, " ").slice(0, 80);
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    names.push(name);
+  }
+  return names;
+}
+
+/** يضيف الطالبات الجديدات بملف مستقل لكل واحدة، ويفتح ملف أولاهن. */
+export function addStudents(state: AppState, names: string[], grade: Grade, idBase: string): AppState {
+  const added = parseStudentNames(names.join("\n"), state.students.map((s) => s.name)).map(
+    (name, i) => ({ id: `${idBase}-${i}`, name, grade }),
+  );
+  const first = added[0];
+  if (!first) return state;
+  return {
+    ...state,
+    students: [...state.students, ...added],
+    activeStudentId: first.id,
+    activeLessonId: "ar-1",
+  };
 }

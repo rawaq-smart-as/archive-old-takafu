@@ -38,6 +38,8 @@ import {
   studentPlans,
   toCsv,
   todayIso,
+  addStudents,
+  parseStudentNames,
 } from "@/lib/masarat/logic";
 import { useMasarat } from "@/lib/masarat/store";
 import { GRADES, SUBJECTS } from "@/lib/masarat/types";
@@ -80,10 +82,17 @@ function Logo() {
   );
 }
 
-function AddStudentDialog({ onAdd }: { onAdd: (name: string, grade: Grade) => void }) {
+function AddStudentDialog({
+  existing,
+  onAdd,
+}: {
+  existing: string[];
+  onAdd: (names: string[], grade: Grade) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [grade, setGrade] = useState<Grade>("أول متوسط");
+  const [problem, setProblem] = useState<string | null>(null);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
@@ -93,27 +102,42 @@ function AddStudentDialog({ onAdd }: { onAdd: (name: string, grade: Grade) => vo
       </DialogTrigger>
       <DialogContent dir="rtl">
         <DialogHeader className="text-start sm:text-start">
-          <DialogTitle>إضافة طالبة جديدة</DialogTitle>
-          <DialogDescription>يُنشأ لها ملف مستقل خاص بها.</DialogDescription>
+          <DialogTitle>إضافة طالبات</DialogTitle>
+          <DialogDescription>
+            اكتبي اسماً واحداً أو عدة أسماء، كل اسم في سطر. يُنشأ لكل طالبة ملف مستقل خاص بها.
+          </DialogDescription>
         </DialogHeader>
         <form
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!name.trim()) return;
-            onAdd(name.trim(), grade);
+            const names = parseStudentNames(name, existing);
+            if (names.length === 0) {
+              setProblem(
+                name.trim() ? "هذه الأسماء مضافة من قبل؛ تجدينها في قائمة «الطالبة»." : "اكتبي اسم الطالبة أولاً.",
+              );
+              return;
+            }
+            onAdd(names, grade);
+            setProblem(null);
             setName("");
             setOpen(false);
           }}
         >
           <div className="space-y-2">
             <Label htmlFor="new-student-name">اسم الطالبة</Label>
-            <Input
+            <Textarea
               id="new-student-name"
+              rows={4}
               value={name}
-              required
+              placeholder="اسم في كل سطر"
               onChange={(e) => setName(e.target.value)}
             />
+            {problem && (
+              <p role="alert" className="text-sm font-bold text-destructive">
+                {problem}
+              </p>
+            )}
           </div>
           <div className="space-y-2">
             <Label htmlFor="new-student-grade">الصف الدراسي</Label>
@@ -156,7 +180,7 @@ function ImportStudentButton({
       } catch {
         setError(
           /\.pdf$/i.test(source.name)
-            ? "اخترتِ ملف PDF. اختاري هنا ملف الطالبة الذي ينتهي اسمه بـ json، أما ملفات PDF فتُرفق من زر «إرفاق PDF» داخل ملف الحالة."
+            ? "اخترتِ ملف PDF. اختاري هنا ملف الطالبة الذي ينتهي اسمه بـ json، أما خطة PDF فتُعبّأ من «ملف الحالة» ← نموذج رقم (9) ← «قراءة خطة PDF»."
             : `الملف «${source.name}» ليس ملف طالبة. اختاري الملف الذي ينتهي اسمه بـ json كما نزّلتِه دون تعديل.`,
         );
         return;
@@ -619,14 +643,15 @@ function Workspace({
                   </select>
                 </div>
                 <AddStudentDialog
-                  onAdd={(name, grade) => {
-                    const id = `s-${Date.now().toString(36)}`;
-                    update((s) => ({
-                      ...s,
-                      students: [...s.students, { id, name, grade }],
-                      activeStudentId: id,
-                      activeLessonId: "ar-1",
-                    }));
+                  existing={state.students.map((s) => s.name)}
+                  onAdd={(names, grade) => {
+                    const idBase = `s-${Date.now().toString(36)}`;
+                    setNotice(
+                      names.length === 1
+                        ? `أُضيفت «${names[0]}» وفُتح ملفها.`
+                        : `أُضيفت ${names.length} طالبات؛ اختاري أي واحدة من قائمة «الطالبة».`,
+                    );
+                    update((s) => addStudents(s, names, grade, idBase));
                   }}
                 />
                 <ImportStudentButton
@@ -637,7 +662,8 @@ function Workspace({
                 />
               </div>
               <p className="mt-2 text-sm text-muted-foreground">
-                ملف مستقل لكل طالبة، بلا مقارنة أو ترتيب بين الطالبات.
+                في القائمة {state.students.length === 1 ? "طالبة واحدة" : `${state.students.length} طالبات`}: من أضفتِهن على
+                هذا الجهاز فقط. لإضافة غيرهن اضغطي «+ طالبة». ملف مستقل لكل طالبة، بلا مقارنة أو ترتيب بين الطالبات.
               </p>
             </section>
           )}
@@ -673,6 +699,11 @@ function Workspace({
               onAdd={(entry) => update((s) => addPlanEntry(s, student.id, entry))}
               onRemove={(id) => update((s) => removePlanEntry(s, student.id, id))}
               files={attachmentsOf(state, student.id, PLANS_SLOT)}
+              attachHint={
+                iepReader
+                  ? "الإرفاق يحفظ الملف فقط. لتعبئة البرنامج التربوي الفردي منه: «ملف الحالة» ← نموذج رقم (9) ← «تعبئة البرنامج من…»."
+                  : "الإرفاق يحفظ الملف فقط ولا يعبّئ النماذج. التعبئة التلقائية من PDF متاحة في المنصة على الرابط."
+              }
               onAttach={(a) => update((s) => addAttachment(s, student.id, PLANS_SLOT, a))}
               onDetach={(id) => update((s) => removeAttachment(s, student.id, PLANS_SLOT, id))}
               onExport={(planId, mode) =>

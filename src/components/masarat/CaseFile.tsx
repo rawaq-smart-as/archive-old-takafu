@@ -222,15 +222,29 @@ export function CaseFile({
                 <div className="mt-4">
                   <SmartIepImport
                     student={student}
-                    attached={[...(files["iep"] ?? []), ...(files["plans"] ?? [])]}
+                    attached={[
+                      ...(files["iep"] ?? []),
+                      ...Object.entries(files).flatMap(([slot, list]) => (slot === "iep" ? [] : list)),
+                    ]}
                     reader={iepReader}
                     onApply={onApplyIep}
                   />
                 </div>
               )}
+              {form.id === "iep" && !iepReader && (
+                <p className="mt-4 rounded-xl border bg-muted p-3 text-sm leading-relaxed">
+                  إرفاق PDF هنا يحفظ الملف فقط ولا يعبّئ الحقول. التعبئة التلقائية من PDF متاحة في المنصة على
+                  الرابط، وفي هذا الملف استخدمي «استيراد ملف طالبة» أو عبّئي الحقول يدوياً.
+                </p>
+              )}
               <div className="mt-3">
                 <Attachments
                   key={form.id}
+                  hint={
+                    form.id === "iep" && iepReader
+                      ? "بعد الإرفاق اضغطي «تعبئة البرنامج من…» في الأعلى ليملأ الوكيل الحقول."
+                      : undefined
+                  }
                   label="ملفات PDF المرفقة بهذا النموذج"
                   items={files[form.id] ?? []}
                   onAdd={(a) => onAttach(form.id, a)}

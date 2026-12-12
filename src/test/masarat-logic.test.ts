@@ -10,6 +10,8 @@ import {
   equityIndex,
   growth,
   iepSuggestionValues,
+  addStudents,
+  parseStudentNames,
   indexStatus,
   addAttachment,
   addPlanEntry,
@@ -261,5 +263,17 @@ describe("الوكيل الذكي للبرنامج التربوي الفردي",
     const base = setCaseValue(defaultState(), "s1", "iep", "notes", "ملاحظة سابقة");
     const state = mergeCaseValues(base, "s1", "iep", { strengths: "دافعية للتعلم" });
     expect(caseValues(state, "s1", "iep")).toEqual({ notes: "ملاحظة سابقة", strengths: "دافعية للتعلم" });
+  });
+
+  it("يضيف عدة طالبات دفعة واحدة: اسم في كل سطر، دون تكرار ولا من سبقت إضافتها", () => {
+    expect(parseStudentNames("نورة أحمد\n  ريم  علي \n\nنورة أحمد، سارة", ["سارة"])).toEqual([
+      "نورة أحمد",
+      "ريم علي",
+    ]);
+    const state = addStudents(defaultState(), ["نورة أحمد", "ريم علي"], "ثاني متوسط", "s-x");
+    expect(state.students.map((s) => s.name)).toEqual(["طالبة تجريبية", "نورة أحمد", "ريم علي"]);
+    expect(new Set(state.students.map((s) => s.id)).size).toBe(3);
+    expect(state.activeStudentId).toBe("s-x-0");
+    expect(addStudents(state, ["ريم علي"], "ثاني متوسط", "s-y")).toBe(state);
   });
 });

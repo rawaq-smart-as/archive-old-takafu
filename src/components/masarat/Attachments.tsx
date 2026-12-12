@@ -17,8 +17,11 @@ export function Attachments({
   items,
   onAdd,
   onRemove,
+  hint,
 }: {
   label: string;
+  /** توضيح يظهر تحت القائمة عمّا يفعله الإرفاق في هذا الموضع */
+  hint?: string | undefined;
   items: Attachment[];
   onAdd: (attachment: Attachment) => void;
   onRemove: (id: string) => void;
@@ -143,6 +146,7 @@ export function Attachments({
           {message}
         </p>
       )}
+      {hint && <p className="mt-2 text-sm font-medium text-primary">{hint}</p>}
       <p className="mt-2 text-xs text-muted-foreground">
         الملفات المرفقة تبقى على هذا الجهاز فقط، بحد أقصى {MAX_PDF_MB} ميغابايت للملف.
       </p>
