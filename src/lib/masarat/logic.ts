@@ -549,6 +549,11 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/** يصحّح أشهر خطأ في استخراج نص PDF العربي: «الا» في أول الكلمة تُستخرج «اال». */
+export function repairPdfArabic(text: string): string {
+  return text.replace(/(^|[^\u0621-\u064A])([وفبك]?)اال(?=[\u0621-\u064A])/gm, "$1$2الا");
+}
+
 /** يحجب اسم الطالبة وأرقام الهوية والتواصل قبل إرسال نص الخطة إلى النموذج. */
 export function redactStudentIdentifiers(text: string, studentName: string): string {
   let clean = text
@@ -565,7 +570,9 @@ export function redactStudentIdentifiers(text: string, studentName: string): str
     .filter((name) => name.length >= 3)
     .sort((a, b) => b.length - a.length);
   for (const name of new Set(names)) {
-    clean = clean.replace(new RegExp(escapeRegExp(name), "g"), "[اسم الطالبة]");
+    // بعض ملفات PDF تقلب حرفي «لا» إلى «ال» عند الاستخراج؛ يُحجب الاسم بالصورتين.
+    const pattern = escapeRegExp(name).replace(/لا/g, "(?:لا|ال)");
+    clean = clean.replace(new RegExp(pattern, "g"), "[اسم الطالبة]");
   }
   clean = clean.replace(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g, "[بريد محجوب]");
   clean = clean.replace(/[0-9٠-٩]{5,}/g, "[رقم محجوب]");
@@ -668,4 +675,30 @@ export function addStudents(state: AppState, names: string[], grade: Grade, idBa
     activeStudentId: first.id,
     activeLessonId: "ar-1",
   };
+}
+
+/** يستنتج اسم الطالبة وصفها من نص خطتها على الجهاز نفسه، لتُحجب هويتها قبل أي إرسال. */
+export function guessStudentIdentity(text: string): { name: string; grade: Grade | null } {
+  const clean = text.normalize("NFKC").replace(/ـ/g, "");
+  let name = "";
+  const label = /اسم\s+الطالبة\s*:?\s*([^\n\r]*)/.exec(clean);
+  if (label) {
+    const rest = (label[1] ?? "").split(
+      /[:\d٠-٩]|\s(?:الصف|تاريخ|رقم|العمر|المدرسة|اسم|الفصل|العام|السنة|الجنسية|المرحلة|نوع)(?=\s|:|$)/,
+    )[0];
+    name = (rest ?? "")
+      .split(/\s+/)
+      .filter((word) => /^[\u0621-\u064A]+$/.test(word))
+      .slice(0, 4)
+      .join(" ");
+  }
+  let grade: Grade | null = null;
+  for (const match of clean.matchAll(/الصف(?:\s+الدراسي)?\s*:?\s*(\S+)/g)) {
+    const token = match[1] ?? "";
+    if (/^(?:1|١|أول|الأول|اول|الاول)/.test(token)) grade = "أول متوسط";
+    else if (/^(?:2|٢|ثاني|الثاني)/.test(token)) grade = "ثاني متوسط";
+    else if (/^(?:3|٣|ثالث|الثالث)/.test(token)) grade = "ثالث متوسط";
+    if (grade) break;
+  }
+  return { name, grade };
 }

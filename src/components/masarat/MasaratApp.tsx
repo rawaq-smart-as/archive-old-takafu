@@ -59,6 +59,7 @@ import { OrderGameCard, QuizGame } from "./Games";
 import { CaseFile, CaseReport } from "./CaseFile";
 import { InterventionPlanCard, PlanReport } from "./InterventionPlan";
 import { ArView, Lab3D } from "./Lab";
+import { PdfStudentImport } from "./PdfStudentImport";
 import { ExplainCard, LinksGrid, ReadingCard, SpeechExamples, StrategyBloom } from "./LessonContent";
 import { AgentCard, ArchiveLog, IndexCard, MeasureCards, Report, WritingNotes } from "./Progress";
 import { Smartboard } from "./Smartboard";
@@ -164,14 +165,21 @@ function AddStudentDialog({
 /** يستورد ملف طالبة جاهزاً (بياناتها ونماذجها ومرفقاتها) إلى هذا الجهاز. */
 function ImportStudentButton({
   onImport,
+  onPdf,
 }: {
   onImport: (run: (state: AppState) => AppState, message: string) => void;
+  /** في المنصة على الرابط: ملف PDF يذهب إلى الوكيل ليُنشئ ملف الطالبة منه */
+  onPdf: ((file: File) => void) | undefined;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const load = async (source: File) => {
     setError(null);
+    if (onPdf && /\.pdf$/i.test(source.name)) {
+      onPdf(source);
+      return;
+    }
     setBusy(true);
     try {
       let raw: unknown;
@@ -227,7 +235,7 @@ function ImportStudentButton({
       <input
         ref={input}
         type="file"
-        accept="application/json,.json"
+        accept={onPdf ? "application/json,.json,application/pdf,.pdf" : "application/json,.json"}
         className="sr-only"
         aria-label="اختيار ملف طالبة للاستيراد"
         onChange={(e) => {
@@ -396,6 +404,7 @@ function Workspace({
   const [zoom, setZoom] = useState(100);
   const [board, setBoard] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [pdfSource, setPdfSource] = useState<File | null>(null);
   // طلب تصدير: قائمة فارغة تعني تقرير الطالبة، وغيرها نماذج ملف الحالة، و plan خطة التدخل
   const [job, setJob] = useState<{
     formIds: string[];
@@ -603,7 +612,7 @@ function Workspace({
             </div>
           ) : (
             <section className="rounded-2xl border bg-card p-4 shadow-soft">
-              <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto_auto] sm:items-end">
+              <div className="grid gap-3 sm:grid-cols-2 sm:items-end xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto_auto_auto]">
                 <div className="grid gap-1">
                   <Label htmlFor="student-select">الطالبة</Label>
                   <select
@@ -654,7 +663,19 @@ function Workspace({
                     update((s) => addStudents(s, names, grade, idBase));
                   }}
                 />
+                {iepReader && (
+                  <PdfStudentImport
+                    reader={iepReader}
+                    incoming={pdfSource}
+                    onConsumed={() => setPdfSource(null)}
+                    onSave={(run, message) => {
+                      update(run);
+                      setNotice(message);
+                    }}
+                  />
+                )}
                 <ImportStudentButton
+                  onPdf={iepReader ? setPdfSource : undefined}
                   onImport={(run, message) => {
                     update(run);
                     setNotice(message);
@@ -663,7 +684,7 @@ function Workspace({
               </div>
               <p className="mt-2 text-sm text-muted-foreground">
                 في القائمة {state.students.length === 1 ? "طالبة واحدة" : `${state.students.length} طالبات`}: من أضفتِهن على
-                هذا الجهاز فقط. لإضافة غيرهن اضغطي «+ طالبة». ملف مستقل لكل طالبة، بلا مقارنة أو ترتيب بين الطالبات.
+                هذا الجهاز فقط. لإضافة غيرهن اضغطي «+ طالبة»{iepReader ? " أو «إضافة من خطة PDF»" : ""}. ملف مستقل لكل طالبة، بلا مقارنة أو ترتيب بين الطالبات.
               </p>
             </section>
           )}

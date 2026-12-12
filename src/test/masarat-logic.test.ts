@@ -10,6 +10,8 @@ import {
   equityIndex,
   growth,
   iepSuggestionValues,
+  repairPdfArabic,
+  guessStudentIdentity,
   addStudents,
   parseStudentNames,
   indexStatus,
@@ -275,5 +277,24 @@ describe("الوكيل الذكي للبرنامج التربوي الفردي",
     expect(new Set(state.students.map((s) => s.id)).size).toBe(3);
     expect(state.activeStudentId).toBe("s-x-0");
     expect(addStudents(state, ["ريم علي"], "ثاني متوسط", "s-y")).toBe(state);
+  });
+
+  it("يستنتج اسم الطالبة وصفها من نص الخطة على الجهاز قبل الإرسال", () => {
+    expect(
+      guessStudentIdentity(": اسم الطالبة     نورة أحمد        الصف :       3-1     ت"),
+    ).toEqual({ name: "نورة أحمد", grade: "ثالث متوسط" });
+    expect(
+      guessStudentIdentity("اسم  الطــــــالبة:   نورة أحمد  تاريخ الاجتماع  :  15- 5\nالصف الدراسي:    ثاني  اسم منسقة الخطة"),
+    ).toEqual({ name: "نورة أحمد", grade: "ثاني متوسط" });
+    expect(guessStudentIdentity("خطة بلا بيانات تعريف")).toEqual({ name: "", grade: null });
+  });
+
+  it("يصحّح انقلاب «لا» في نص PDF ويحجب الاسم بالصورتين", () => {
+    expect(repairPdfArabic("نورة االحمد في االختبار واالملاء")).toBe("نورة الاحمد في الاختبار والاملاء");
+    expect(guessStudentIdentity(repairPdfArabic("اسم الطالبة: نورة االحمد  الصف: 2")).name).toBe("نورة الاحمد");
+    const sent = redactStudentIdentifiers("تتدرب نورة االحمد على القراءة. الاحمد تحتاج دعماً.", "نورة الاحمد");
+    expect(sent).not.toContain("االحمد");
+    expect(sent).not.toContain("الاحمد");
+    expect(sent).not.toContain("نورة");
   });
 });

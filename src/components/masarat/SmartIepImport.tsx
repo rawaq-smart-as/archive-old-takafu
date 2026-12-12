@@ -9,12 +9,13 @@ import {
   iepSuggestionValues,
   pdfProblem,
   redactStudentIdentifiers,
+  repairPdfArabic,
 } from "@/lib/masarat/logic";
 import type { Attachment, IepReader, Student } from "@/lib/masarat/types";
 
 const IEP = CASE_FORMS.find((form) => form.id === "iep");
 
-function fieldLabel(key: string): string {
+export function fieldLabel(key: string): string {
   if (!IEP) return key;
   for (const field of IEP.fields) {
     if ("id" in field && field.id === key) return field.label;
@@ -31,7 +32,7 @@ function fieldLabel(key: string): string {
 }
 
 /** يستخرج النص محلياً من PDF؛ لا يغادر الجهاز سوى النص بعد حجب اسم الطالبة وهويتها. */
-async function extractPdfText(file: File): Promise<string> {
+export async function extractPdfText(file: File): Promise<string> {
   const [{ getDocument, GlobalWorkerOptions }, workerModule] = await Promise.all([
     import("pdfjs-dist"),
     import("pdfjs-dist/build/pdf.worker.min.mjs?raw"),
@@ -57,7 +58,7 @@ async function extractPdfText(file: File): Promise<string> {
       }
       pages.push(text);
     }
-    return pages.join("\n\n");
+    return repairPdfArabic(pages.join("\n\n"));
   } finally {
     if (loadingTask) await loadingTask.destroy();
     URL.revokeObjectURL(workerUrl);
