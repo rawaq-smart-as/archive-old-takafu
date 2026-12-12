@@ -2,9 +2,10 @@ import { FileSearch, FileText, Save, Sparkles } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { CASE_FORMS } from "@/lib/masarat/caseForms";
+import { CASE_FORMS, IEP_PLANS } from "@/lib/masarat/caseForms";
 import { loadFile } from "@/lib/masarat/files";
 import {
+  iepPlanOfSubject,
   MAX_PDF_MB,
   iepSuggestionValues,
   pdfProblem,
@@ -70,12 +71,15 @@ export function SmartIepImport({
   attached,
   reader,
   onApply,
+  formId,
 }: {
   student: Student;
   /** ملفات PDF التي أرفقتها المعلمة لهذه الطالبة؛ يقرؤها الوكيل دون اختيارها مرة أخرى */
   attached: Attachment[];
   reader: IepReader;
   onApply: (values: Record<string, string>) => void;
+  /** خطة المادة المفتوحة؛ يُنبَّه إن كانت مادة الملف غيرها */
+  formId?: string | undefined;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<"pdf" | "ai" | null>(null);
@@ -131,6 +135,12 @@ export function SmartIepImport({
       setBusy(null);
     }
   };
+
+  const subjectPlan = suggested ? iepPlanOfSubject(suggested["subject"] ?? "") : null;
+  const otherPlan =
+    formId && subjectPlan && subjectPlan !== formId
+      ? IEP_PLANS.find((plan) => plan.formId === subjectPlan)
+      : undefined;
 
   const readAttached = async (item: Attachment) => {
     setError(null);
@@ -210,6 +220,12 @@ export function SmartIepImport({
           <p className="mt-1 text-sm text-muted-foreground">
             الحفظ يملأ الحقول الظاهرة أدناه ويستبدل قيمها الحالية إن وجدت، ويمكنك تعديلها بعد الحفظ.
           </p>
+          {otherPlan && (
+            <p role="alert" className="mt-2 rounded-lg bg-accent px-3 py-2 text-sm font-bold text-accent-foreground">
+              مادة هذا الملف «{suggested["subject"]}»، وهي تخص خطة {otherPlan.label}. افتحي خطة {otherPlan.label}{" "}
+              واحفظيه فيها حتى لا تُستبدل قيم هذه الخطة.
+            </p>
+          )}
           <details className="mt-2" open>
             <summary className="cursor-pointer font-bold text-primary">الحقول المقترحة</summary>
             <dl className="mt-2 max-h-80 space-y-2 overflow-y-auto rounded-lg bg-muted p-3">

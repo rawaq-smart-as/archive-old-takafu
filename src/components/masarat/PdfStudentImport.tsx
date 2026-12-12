@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { saveFile } from "@/lib/masarat/files";
 import {
+  iepPlanOfSubject,
   MAX_PDF_MB,
   applyStudentFile,
   guessStudentIdentity,
@@ -141,12 +142,14 @@ export function PdfStudentImport({
     }
     setSaving(true);
     const stamp = Date.now().toString(36);
+    // خطة الرياضيات تُحفظ في خطة الرياضيات، وما عداها في خطة لغتي
+    const planId = iepPlanOfSubject(values["subject"] ?? "") ?? "iep";
     const attachments: Parameters<typeof applyStudentFile>[3] = [];
     try {
       const id = `f-${stamp}-pdf`;
       await saveFile(id, file);
       attachments.push({
-        slot: "iep",
+        slot: planId,
         attachment: { id, name: file.name, size: file.size, addedAt: new Date().toISOString() },
       });
     } catch (cause) {
@@ -158,7 +161,7 @@ export function PdfStudentImport({
       (state) =>
         applyStudentFile(
           state,
-          { student: { name: studentName, grade }, caseFile: { iep: values }, files: [] },
+          { student: { name: studentName, grade }, caseFile: { [planId]: values }, files: [] },
           `s-${stamp}`,
           attachments,
         ).state,

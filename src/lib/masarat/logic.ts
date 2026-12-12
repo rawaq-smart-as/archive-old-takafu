@@ -828,3 +828,11 @@ export function toggleLine(text: string, line: string): string {
   }
   return text.trim() === "" ? line : `${text.replace(/\s+$/, "")}\n${line}`;
 }
+
+/** يحدد من اسم المادة أيّ خطة فردية تخصها: الرياضيات أو لغتي؛ null إذا لم تتضح المادة. */
+export function iepPlanOfSubject(subject: string): "iep" | "iep-math" | null {
+  const text = subject.replace(/[\u064B-\u0652\u0640]/g, "");
+  if (/رياضيات|حساب/.test(text)) return "iep-math";
+  if (/لغتي|لغة|عربي|قراءة|إملاء|املاء/.test(text)) return "iep";
+  return null;
+}

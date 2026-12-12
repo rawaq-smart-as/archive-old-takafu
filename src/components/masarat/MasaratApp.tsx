@@ -470,6 +470,7 @@ function Workspace({
 }) {
   const [preview, setPreview] = useState(false);
   const [caseForm, setCaseForm] = useState<string | null>(null);
+  const [iepPlan, setIepPlan] = useState("iep");
   const [zoom, setZoom] = useState(100);
   const [board, setBoard] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -804,7 +805,10 @@ function Workspace({
             <CaseFile
               key={`${student.id}-${caseForm ?? ""}`}
               initialFormId={caseForm}
-              onOpenWizard={() => onView("iep")}
+              onOpenWizard={(formId) => {
+                setIepPlan(formId);
+                onView("iep");
+              }}
               student={student}
               data={caseData}
               onChange={(formId, k, value) =>
@@ -815,23 +819,25 @@ function Workspace({
               onAttach={(formId, a) => update((s) => addAttachment(s, student.id, formId, a))}
               onDetach={(formId, id) => update((s) => removeAttachment(s, student.id, formId, id))}
               iepReader={iepReader}
-              onApplyIep={(values) => update((s) => mergeCaseValues(s, student.id, "iep", values))}
+              onApplyIep={(formId, values) => update((s) => mergeCaseValues(s, student.id, formId, values))}
             />
           )}
 
           {!preview && view === "iep" && (
             <IepWizard
-              key={`iep-${student.id}`}
+              key={`iep-${student.id}-${iepPlan}`}
               student={student}
-              values={caseData["iep"] ?? {}}
+              formId={iepPlan}
+              onPlan={setIepPlan}
+              values={caseData[iepPlan] ?? {}}
               files={state.attachments[student.id] ?? {}}
               approval={planApproval(state, student.id).status}
               iepReader={iepReader}
-              onChange={(k, value) => update((s) => setCaseValue(s, student.id, "iep", k, value))}
-              onApplyIep={(values) => update((s) => mergeCaseValues(s, student.id, "iep", values))}
-              onAttach={(a) => update((s) => addAttachment(s, student.id, "iep", a))}
-              onDetach={(id) => update((s) => removeAttachment(s, student.id, "iep", id))}
-              onExport={(mode) => exportCase(["iep"], mode)}
+              onChange={(k, value) => update((s) => setCaseValue(s, student.id, iepPlan, k, value))}
+              onApplyIep={(values) => update((s) => mergeCaseValues(s, student.id, iepPlan, values))}
+              onAttach={(a) => update((s) => addAttachment(s, student.id, iepPlan, a))}
+              onDetach={(id) => update((s) => removeAttachment(s, student.id, iepPlan, id))}
+              onExport={(mode) => exportCase([iepPlan], mode)}
               onOpenForm={(formId) => {
                 setCaseForm(formId);
                 onView("cases");

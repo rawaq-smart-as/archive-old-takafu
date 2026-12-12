@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { CASE_FORMS, CASE_SOURCES, YASEER_NOTES } from "@/lib/masarat/caseForms";
+import { CASE_FORMS, CASE_SOURCES, YASEER_NOTES, isIepForm } from "@/lib/masarat/caseForms";
 import type { CaseField, CaseForm } from "@/lib/masarat/caseForms";
 import { tableKey } from "@/lib/masarat/logic";
 import type { Attachment, IepReader, Student } from "@/lib/masarat/types";
@@ -150,10 +150,10 @@ export function CaseFile({
   onAttach: (formId: string, attachment: Attachment) => void;
   onDetach: (formId: string, attachmentId: string) => void;
   iepReader: IepReader | undefined;
-  onApplyIep: (values: Record<string, string>) => void;
+  onApplyIep: (formId: string, values: Record<string, string>) => void;
   /** نموذج يُفتح مباشرة عند القدوم من «الخطة الفردية» */
   initialFormId?: string | null | undefined;
-  onOpenWizard?: (() => void) | undefined;
+  onOpenWizard?: ((formId: string) => void) | undefined;
 }) {
   const [open, setOpen] = useState(Boolean(initialFormId));
   const [formId, setFormId] = useState<string | null>(initialFormId ?? null);
@@ -223,32 +223,33 @@ export function CaseFile({
                   </Button>
                 </div>
               </div>
-              {form.id === "iep" && onOpenWizard && (
+              {isIepForm(form.id) && onOpenWizard && (
                 <p className="mt-3 rounded-xl bg-primary-soft px-3 py-2 text-sm leading-relaxed">
                   هذا النموذج نفسه يُعبّأ خطوة خطوة من قسم «الخطة الفردية».{" "}
                   <button
                     type="button"
                     className="font-bold text-primary underline underline-offset-4"
-                    onClick={onOpenWizard}
+                    onClick={() => onOpenWizard(form.id)}
                   >
                     فتح الخطوات الخمس
                   </button>
                 </p>
               )}
-              {form.id === "iep" && iepReader && (
+              {isIepForm(form.id) && iepReader && (
                 <div className="mt-4">
                   <SmartIepImport
                     student={student}
                     attached={[
-                      ...(files["iep"] ?? []),
-                      ...Object.entries(files).flatMap(([slot, list]) => (slot === "iep" ? [] : list)),
+                      ...(files[form.id] ?? []),
+                      ...Object.entries(files).flatMap(([slot, list]) => (slot === form.id ? [] : list)),
                     ]}
                     reader={iepReader}
-                    onApply={onApplyIep}
+                    formId={form.id}
+                    onApply={(values) => onApplyIep(form.id, values)}
                   />
                 </div>
               )}
-              {form.id === "iep" && !iepReader && (
+              {isIepForm(form.id) && !iepReader && (
                 <p className="mt-4 rounded-xl border bg-muted p-3 text-sm leading-relaxed">
                   إرفاق PDF هنا يحفظ الملف فقط ولا يعبّئ الحقول. التعبئة التلقائية من PDF متاحة في المنصة على
                   الرابط، وفي هذا الملف استخدمي «استيراد ملف طالبة» أو عبّئي الحقول يدوياً.
@@ -258,7 +259,7 @@ export function CaseFile({
                 <Attachments
                   key={form.id}
                   hint={
-                    form.id === "iep" && iepReader
+                    isIepForm(form.id) && iepReader
                       ? "بعد الإرفاق اضغطي «تعبئة البرنامج من…» في الأعلى ليملأ الوكيل الحقول."
                       : undefined
                   }

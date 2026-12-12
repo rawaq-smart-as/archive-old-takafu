@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { CASE_FORMS, IEP_FORM_ID, IEP_PHRASES, IEP_STEPS } from "@/lib/masarat/caseForms";
+import { CASE_FORMS, IEP_FORM_ID, IEP_PHRASES, IEP_PLANS, IEP_STEPS } from "@/lib/masarat/caseForms";
 import type { CaseField } from "@/lib/masarat/caseForms";
 import { fieldsProgress, tableKey, toggleLine } from "@/lib/masarat/logic";
 import type { Attachment, IepReader, Student } from "@/lib/masarat/types";
@@ -86,6 +86,8 @@ function Preview({ fields, values }: { fields: CaseField[]; values: Values }) {
 /** «الخطة الفردية»: خمس خطوات تكتب في نموذج رقم (9) من ملف حالة الطالبة المختارة نفسها. */
 export function IepWizard({
   student,
+  formId,
+  onPlan,
   values,
   files,
   approval,
@@ -99,7 +101,10 @@ export function IepWizard({
   onOpenApproval,
 }: {
   student: Student;
-  /** قيم نموذج (9) في ملف حالة الطالبة */
+  /** خطة المادة المفتوحة: نموذج (9) للغتي أو للرياضيات */
+  formId: string;
+  onPlan: (formId: string) => void;
+  /** قيم نموذج (9) لهذه المادة في ملف حالة الطالبة */
   values: Values;
   /** مرفقات PDF لكل موضع في ملف هذه الطالبة */
   files: Record<string, Attachment[]>;
@@ -122,13 +127,31 @@ export function IepWizard({
   const stepFields = fieldsOf(step.fields);
   const all = fieldsProgress(FORM.fields, values);
   const last = index === IEP_STEPS.length - 1;
-  const pdfs = files[IEP_FORM_ID] ?? [];
-  const otherPdfs = Object.entries(files).flatMap(([slot, list]) => (slot === IEP_FORM_ID ? [] : list));
+  const pdfs = files[formId] ?? [];
+  const otherPdfs = Object.entries(files).flatMap(([slot, list]) => (slot === formId ? [] : list));
+  const plan = IEP_PLANS.find((item) => item.formId === formId) ?? IEP_PLANS[0];
+  const planLabel = plan?.label ?? "";
 
   return (
-    <Section icon="🧩" title={`الخطة الفردية — ${student.name}`}>
+    <Section icon="🧩" title={`الخطة الفردية — ${student.name} — ${planLabel}`}>
+      <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label="خطة المادة">
+        <span className="text-sm font-bold">خطة المادة:</span>
+        {IEP_PLANS.map((item) => {
+          const on = item.formId === formId;
+          return (
+            <Button
+              key={item.formId}
+              variant={on ? "default" : "outline"}
+              aria-pressed={on}
+              onClick={() => onPlan(item.formId)}
+            >
+              <span aria-hidden="true">{item.icon}</span> خطة {item.label}
+            </Button>
+          );
+        })}
+      </div>
       <p className="text-sm leading-relaxed text-muted-foreground">
-        خمس خطوات تعبّئ «نموذج رقم (9): البرنامج التربوي الفردي» في ملف حالة هذه الطالبة. ما تكتبينه
+        لكل مادة خطة مستقلة داخل ملف الطالبة نفسه. خمس خطوات تعبّئ «نموذج رقم (9): البرنامج التربوي الفردي — {planLabel}» في ملف حالة هذه الطالبة. ما تكتبينه
         هنا يظهر في ملف الحالة، وما عُبّئ هناك أو من ملف PDF يظهر هنا · المعبّأ {all.filled} من{" "}
         {all.total} حقلاً.
       </p>
@@ -169,7 +192,7 @@ export function IepWizard({
         <p className="mt-1 text-sm font-medium text-primary">نموذج رقم (9) — {step.part}</p>
         <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{step.hint}</p>
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <Button size="sm" variant="outline" onClick={() => onOpenForm(IEP_FORM_ID)}>
+          <Button size="sm" variant="outline" onClick={() => onOpenForm(formId)}>
             فتح نموذج (9) في ملف الحالة
           </Button>
           {step.related.map((id) => {
@@ -190,6 +213,7 @@ export function IepWizard({
                 student={student}
                 attached={[...pdfs, ...otherPdfs]}
                 reader={iepReader}
+                formId={formId}
                 onApply={onApplyIep}
               />
             ) : (
@@ -199,7 +223,7 @@ export function IepWizard({
               </p>
             )}
             <Attachments
-              label="ملف PDF الطالبة (خطتها المرفقة بنموذج 9)"
+              label={`ملفات PDF لخطة ${planLabel} (المرفقة بنموذج 9)`}
               items={pdfs}
               onAdd={onAttach}
               onRemove={onDetach}
@@ -218,7 +242,7 @@ export function IepWizard({
             const key = hasId(field) ? field.id : field.kind;
             return (
               <div key={key} className="contents">
-                <FieldInput formId={`wizard-${IEP_FORM_ID}`} field={field} values={values} onChange={onChange} />
+                <FieldInput formId={`wizard-${formId}`} field={field} values={values} onChange={onChange} />
                 {phrases && hasId(field) && (
                   <div className="md:col-span-2" role="group" aria-label={`عبارات مقترحة — ${field.label}`}>
                     <p className="text-xs text-muted-foreground">
@@ -253,7 +277,7 @@ export function IepWizard({
         {last && (
           <div className="mt-5 space-y-3 border-t pt-4">
             <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-              <h4 className="min-w-0 text-lg font-bold">معاينة الخطة كاملة — {student.name}</h4>
+              <h4 className="min-w-0 text-lg font-bold">معاينة خطة {planLabel} كاملة — {student.name}</h4>
               <div className="flex flex-wrap gap-1.5">
                 <Button size="sm" onClick={() => onExport("pdf")}>
                   طباعة الخطة / PDF
@@ -275,7 +299,7 @@ export function IepWizard({
             </p>
             <Preview fields={FORM.fields} values={values} />
             <Attachments
-              label="ملف PDF الطالبة (خطتها المرفقة بنموذج 9)"
+              label={`ملفات PDF لخطة ${planLabel} (المرفقة بنموذج 9)`}
               items={pdfs}
               onAdd={onAttach}
               onRemove={onDetach}

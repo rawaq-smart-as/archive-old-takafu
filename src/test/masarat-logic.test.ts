@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { lessonsFor } from "@/lib/masarat/lessons";
-import { CASE_FORMS, IEP_STEPS } from "@/lib/masarat/caseForms";
+import { CASE_FORMS, IEP_PLANS, IEP_STEPS } from "@/lib/masarat/caseForms";
 import {
   fieldsProgress,
+  iepPlanOfSubject,
   toggleLine,
   BASELINE,
   archiveLesson,
@@ -363,5 +364,23 @@ describe("الوكيل الذكي للبرنامج التربوي الفردي",
     expect(toggleLine("", "عبارة.")).toBe("عبارة.");
     expect(toggleLine("كتبتها المعلمة", "عبارة.")).toBe("كتبتها المعلمة\nعبارة.");
     expect(toggleLine("كتبتها المعلمة\nعبارة.", "عبارة.")).toBe("كتبتها المعلمة");
+  });
+
+  it("لكل طالبة خطة لغتي وخطة رياضيات منفصلتان في ملف حالتها بالحقول نفسها", () => {
+    expect(IEP_PLANS.map((plan) => plan.formId)).toEqual(["iep", "iep-math"]);
+    const [arabic, math] = IEP_PLANS.map((plan) => CASE_FORMS.find((f) => f.id === plan.formId));
+    expect(math?.fields).toEqual(arabic?.fields);
+    expect(math?.title).toContain("الرياضيات");
+    let state = setCaseValue(defaultState(), "s1", "iep", "longGoal", "هدف لغتي");
+    state = setCaseValue(state, "s1", "iep-math", "longGoal", "هدف الرياضيات");
+    expect(caseValues(state, "s1", "iep")).toEqual({ longGoal: "هدف لغتي" });
+    expect(caseValues(state, "s1", "iep-math")).toEqual({ longGoal: "هدف الرياضيات" });
+  });
+
+  it("يعرف خطة المادة من اسمها", () => {
+    expect(iepPlanOfSubject("الرياضيات")).toBe("iep-math");
+    expect(iepPlanOfSubject("لغة عربية")).toBe("iep");
+    expect(iepPlanOfSubject("لغتي الخالدة")).toBe("iep");
+    expect(iepPlanOfSubject("")).toBeNull();
   });
 });

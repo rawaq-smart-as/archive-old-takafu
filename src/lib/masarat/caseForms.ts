@@ -41,7 +41,7 @@ const tb = (id: string, label: string, columns: string[], rows: number): CaseFie
 const YES_NO = ["نعم", "لا"];
 const TEAM = ["الاسم", "المسمى الوظيفي"];
 
-export const CASE_FORMS: CaseForm[] = [
+const BASE_FORMS: CaseForm[] = [
   {
     id: "referral",
     number: 1,
@@ -349,6 +349,23 @@ export const CASE_FORMS: CaseForm[] = [
     signatures: ["منسقة الفريق"],
   },
 ];
+
+/** لكل طالبة خطة فردية مستقلة لكل مادة، وكلها نماذج رقم (9) داخل ملف حالتها. */
+export const IEP_PLANS: { formId: string; label: string; icon: string }[] = [
+  { formId: "iep", label: "لغتي الخالدة", icon: "📖" },
+  { formId: "iep-math", label: "الرياضيات", icon: "🔢" },
+];
+
+export function isIepForm(formId: string): boolean {
+  return IEP_PLANS.some((plan) => plan.formId === formId);
+}
+
+/** نموذج (9) يتكرر بالحقول نفسها لكل مادة؛ «iep» يبقى خطة لغتي حتى لا تتغير الملفات المحفوظة. */
+export const CASE_FORMS: CaseForm[] = BASE_FORMS.flatMap((form) =>
+  form.id === "iep"
+    ? IEP_PLANS.map((plan) => ({ ...form, id: plan.formId, title: `${form.title} — ${plan.label}` }))
+    : [form],
+);
 
 export const CASE_SOURCES: { title: string; url: string }[] = [
   {
