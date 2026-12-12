@@ -249,3 +249,31 @@ export interface ToolsState {
   survey: { ratings: number[]; notes: string; savedAt: string | null };
   approvals: Record<string, PlanApproval>;
 }
+
+/** آخر نسخة محفوظة في سحابة المعلمة. */
+export interface CloudCopy {
+  savedAt: string;
+  students: number;
+  files: number;
+}
+
+/** نسخة كاملة جاهزة للاسترجاع: حالة المنصة وملفاتها المرفقة. */
+export interface RestoredCopy {
+  state: unknown;
+  files: { id: string; blob: Blob }[];
+  /** ملفات مذكورة في النسخة ولم توجد بياناتها */
+  missing: number;
+}
+
+/** سحابة المنصة بحساب المعلمة؛ يمرّرها المسار فقط، فالملف المستقل يعمل بلا شبكة. */
+export interface CloudApi {
+  ready: boolean;
+  email: string | null;
+  signIn: (email: string, password: string) => Promise<string | null>;
+  signUp: (email: string, password: string) => Promise<{ error: string | null; confirm: boolean }>;
+  google: () => Promise<string | null>;
+  signOut: () => Promise<void>;
+  latest: () => Promise<CloudCopy | null>;
+  save: (state: AppState, onProgress: (done: number, total: number) => void) => Promise<{ error: string | null; missing: number }>;
+  restore: (onProgress: (done: number, total: number) => void) => Promise<RestoredCopy | { error: string }>;
+}

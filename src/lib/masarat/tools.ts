@@ -23,6 +23,7 @@ export type SectionId =
   | "cases"
   | "distribution"
   | "assistant"
+  | "storage"
   | "about"
   | "survey"
   | "contact"
@@ -64,6 +65,7 @@ export const SECTIONS: SectionInfo[] = [
   { id: "cases", label: "الحالات", icon: "📁", hint: "ملف الحالة بالنماذج المعتمدة لكل طالبة", student: true },
   { id: "distribution", label: "التوزيع", icon: "📅", hint: "توزيع الدروس على الأسابيع وتحضيرها", student: false },
   { id: "assistant", label: "المساعدة الذكية", icon: "💬", hint: "وكيلة تحضّر الدروس وتنسّقها وتبتكر أنشطة كجسر مبسط للمهارات، من خطة كل طالبة", student: true },
+  { id: "storage", label: "التخزين والسحابة", icon: "☁️", hint: "سعة الجهاز والنسخة الاحتياطية الكاملة وسحابة المنصة بحسابكِ", student: false },
   { id: "about", label: "عن المنصة", icon: "ℹ️", hint: "ترتيب العمل المقترح وملاحظات المنصة", student: false },
   { id: "survey", label: "الاستبيان", icon: "⭐", hint: "تقييمكِ للمنصة وملاحظاتكِ", student: false },
   { id: "performance", label: "شواهد الأداء", icon: "🏆", hint: "شواهد الأداء الوظيفي للمعلمة: من المنصة ومن الصور وملفات PDF", student: false },

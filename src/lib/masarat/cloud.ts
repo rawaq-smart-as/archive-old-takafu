@@ -1,0 +1,160 @@
+/**
+ * سحابة المنصة بحساب المعلمة: كل حفظ يضيف نسخة جديدة من حالة المنصة ولا يمسح السابقة،
+ * والملفات المرفقة تُرفع إلى مجلدها الخاص. يستورده المسار فقط، لا المكوّنات.
+ */
+import { useEffect, useMemo, useState } from "react";
+
+import { lovable } from "@/integrations/lovable";
+import { supabase } from "@/integrations/supabase/client";
+import type { Json } from "@/integrations/supabase/types";
+
+import { loadFile } from "./files";
+import { allAttachments } from "./logic";
+import type { AppState, CloudApi, CloudCopy, RestoredCopy } from "./types";
+
+const BUCKET = "teacher-files";
+
+function authMessage(message: string): string {
+  if (/invalid login/i.test(message)) return "البريد أو كلمة المرور غير صحيحة.";
+  if (/not confirmed/i.test(message)) return "البريد لم يُؤكَّد بعد. افتحي رسالة التأكيد في بريدكِ ثم سجّلي الدخول.";
+  if (/already registered|already been registered/i.test(message)) return "لهذا البريد حساب سابق. اختاري «تسجيل الدخول».";
+  if (/password/i.test(message)) return "كلمة المرور ضعيفة أو قصيرة. اختاري كلمة أطول (8 أحرف على الأقل) وغير شائعة.";
+  if (/rate|too many/i.test(message)) return "محاولات كثيرة. انتظري قليلاً ثم أعيدي المحاولة.";
+  return "تعذّر الدخول الآن. تأكدي من الإنترنت ثم أعيدي المحاولة.";
+}
+
+async function cloudNames(userId: string): Promise<Set<string>> {
+  const names = new Set<string>();
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await supabase.storage.from(BUCKET).list(userId, { limit: 1000, offset });
+    if (error) throw error;
+    for (const item of data) names.add(item.name);
+    if (data.length < 1000) return names;
+  }
+}
+
+async function currentUserId(): Promise<string | null> {
+  const { data } = await supabase.auth.getUser();
+  return data.user?.id ?? null;
+}
+
+export function useCloud(): CloudApi {
+  const [ready, setReady] = useState(false);
+  const [email, setEmail] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!live) return;
+      setEmail(data.session?.user.email ?? null);
+      setReady(true);
+    });
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
+      setEmail(session?.user.email ?? null);
+    });
+    return () => {
+      live = false;
+      data.subscription.unsubscribe();
+    };
+  }, []);
+
+  return useMemo<CloudApi>(
+    () => ({
+      ready,
+      email,
+      signIn: async (mail, password) => {
+        const { error } = await supabase.auth.signInWithPassword({ email: mail, password });
+        return error ? authMessage(error.message) : null;
+      },
+      signUp: async (mail, password) => {
+        const { data, error } = await supabase.auth.signUp({
+          email: mail,
+          password,
+          options: { emailRedirectTo: `${window.location.origin}/?view=storage` },
+        });
+        if (error) return { error: authMessage(error.message), confirm: false };
+        return { error: null, confirm: !data.session };
+      },
+      google: async () => {
+        const result = await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin });
+        return result.error ? "تعذّر الدخول بحساب Google. أعيدي المحاولة." : null;
+      },
+      signOut: async () => {
+        await supabase.auth.signOut();
+      },
+      latest: async (): Promise<CloudCopy | null> => {
+        const { data, error } = await supabase
+          .from("teacher_backups")
+          .select("saved_at, students, files")
+          .order("saved_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (error) throw error;
+        return data ? { savedAt: data.saved_at, students: data.students, files: data.files } : null;
+      },
+      save: async (state: AppState, onProgress) => {
+        try {
+          const userId = await currentUserId();
+          if (!userId) return { error: "انتهت جلسة الدخول. سجّلي الدخول من جديد.", missing: 0 };
+          const files = allAttachments(state);
+          const existing = await cloudNames(userId);
+          let missing = 0;
+          let done = 0;
+          onProgress(0, files.length);
+          for (const file of files) {
+            if (!existing.has(file.id)) {
+              const blob = await loadFile(file.id).catch(() => null);
+              if (!blob) missing += 1;
+              else {
+                const { error } = await supabase.storage
+                  .from(BUCKET)
+                  .upload(`${userId}/${file.id}`, blob, { contentType: blob.type || "application/pdf" });
+                if (error) return { error: `تعذّر رفع الملف «${file.name}». لم تُحفظ النسخة؛ أعيدي المحاولة.`, missing };
+              }
+            }
+            done += 1;
+            onProgress(done, files.length);
+          }
+          const { error } = await supabase.from("teacher_backups").insert({
+            state: JSON.parse(JSON.stringify(state)) as NonNullable<Json>,
+            students: state.students.length,
+            files: files.length - missing,
+          });
+          if (error) return { error: "رُفعت الملفات لكن تعذّر حفظ بيانات المنصة. أعيدي المحاولة.", missing };
+          return { error: null, missing };
+        } catch {
+          return { error: "تعذّر الاتصال بالسحابة. تأكدي من الإنترنت ثم أعيدي المحاولة.", missing: 0 };
+        }
+      },
+      restore: async (onProgress): Promise<RestoredCopy | { error: string }> => {
+        try {
+          const userId = await currentUserId();
+          if (!userId) return { error: "انتهت جلسة الدخول. سجّلي الدخول من جديد." };
+          const { data, error } = await supabase
+            .from("teacher_backups")
+            .select("state")
+            .order("saved_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (error) return { error: "تعذّر قراءة النسخة من السحابة. أعيدي المحاولة." };
+          if (!data) return { error: "لا توجد نسخة محفوظة في السحابة لهذا الحساب بعد." };
+          const names = [...(await cloudNames(userId))];
+          const files: { id: string; blob: Blob }[] = [];
+          let missing = 0;
+          onProgress(0, names.length);
+          for (const name of names) {
+            const file = await supabase.storage.from(BUCKET).download(`${userId}/${name}`);
+            if (file.error) missing += 1;
+            else files.push({ id: name, blob: file.data });
+            onProgress(files.length + missing, names.length);
+          }
+          return { state: data.state, files, missing };
+        } catch {
+          return { error: "تعذّر الاتصال بالسحابة. تأكدي من الإنترنت ثم أعيدي المحاولة." };
+        }
+      },
+    }),
+    [ready, email],
+  );
+}

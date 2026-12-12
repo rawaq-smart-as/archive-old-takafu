@@ -14,7 +14,34 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      teacher_backups: {
+        Row: {
+          files: number
+          id: string
+          saved_at: string
+          state: NonNullable<Json>
+          students: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          files?: number
+          id?: string
+          saved_at?: string
+          state: NonNullable<Json>
+          students?: number
+          user_id?: string
+        }
+        Update: {
+          files?: number
+          id?: string
+          saved_at?: string
+          state?: NonNullable<Json>
+          students?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

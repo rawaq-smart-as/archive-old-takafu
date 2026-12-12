@@ -4,6 +4,10 @@ import { lessonsFor } from "@/lib/masarat/lessons";
 import { CASE_FORMS, IEP_PLANS, IEP_STEPS } from "@/lib/masarat/caseForms";
 import {
   fieldsProgress,
+  allAttachments,
+  parseBackupFile,
+  studentsLostByRestore,
+  BACKUP_APP,
   hideStudentNames,
   assistantBrief,
   sessionSchedule,
@@ -533,5 +537,30 @@ describe("المساعدة الذكية", () => {
     expect(brief).toContain("- المثنى");
     expect(brief).not.toContain("سارة");
     expect(brief).not.toContain("القحطاني");
+  });
+});
+
+describe("النسخ الاحتياطي: لا تُفقد معلومة", () => {
+  it("يرفض ملفاً ليس نسخة من المنصة ويقبل النسخة الصحيحة", () => {
+    expect(parseBackupFile("{}")).toBeNull();
+    expect(parseBackupFile("ليس ملفاً")).toBeNull();
+    const state = defaultState();
+    const raw = JSON.stringify({ app: BACKUP_APP, savedAt: "2026-12-13T00:00:00Z", state, files: { a: "data:application/pdf;base64,AA==", b: "x" } });
+    const backup = parseBackupFile(raw);
+    expect(backup?.savedAt).toBe("2026-12-13T00:00:00Z");
+    expect(Object.keys(backup?.files ?? {})).toEqual(["a"]);
+  });
+
+  it("ينبّه إلى الطالبات الموجودات على الجهاز وغير الموجودات في النسخة", () => {
+    const device = addStudents(defaultState(), ["غلا", "جمانة"], "أول متوسط", "s");
+    const copy = addStudents(defaultState(), ["غلا"], "أول متوسط", "c");
+    expect(studentsLostByRestore(device, copy)).toEqual(["جمانة"]);
+    expect(studentsLostByRestore(copy, device)).toEqual([]);
+  });
+
+  it("يجمع كل الملفات المرفقة دون تكرار", () => {
+    let state = addAttachment(defaultState(), "s1", "iep", { id: "f1", name: "خطة.pdf", size: 10, addedAt: "t" });
+    state = addAttachment(state, "s1", "plans", { id: "f2", name: "ب.pdf", size: 5, addedAt: "t" });
+    expect(allAttachments(state).map((f) => f.id).sort()).toEqual(["f1", "f2"]);
   });
 });

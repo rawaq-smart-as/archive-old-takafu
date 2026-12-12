@@ -1,5 +1,13 @@
 {
   "version": "7",
   "dialect": "postgresql",
-  "entries": []
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1797112431872,
+      "tag": "0000_teacher_cloud_backups",
+      "breakpoints": true
+    }
+  ]
 }

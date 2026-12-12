@@ -46,6 +46,7 @@ import { APPROVAL_STATUSES } from "@/lib/masarat/types";
 import type {
   AppState,
   Assistant,
+  CloudApi,
   ApprovalStatus,
   ChecklistItem,
   Student,
@@ -60,6 +61,7 @@ import { Attachments } from "./Attachments";
 import { QuizGame } from "./Games";
 import { SectionIcon } from "./icons";
 import { Section } from "./parts";
+import { StorageTool } from "./Storage";
 
 type Update = (fn: (state: AppState) => AppState) => void;
 
@@ -1396,6 +1398,7 @@ export function ToolView({
   update,
   student,
   assistant,
+  cloud,
   onView,
   onOpenForm,
   onPrintPerformance,
@@ -1405,6 +1408,7 @@ export function ToolView({
   update: Update;
   student: Student;
   assistant: Assistant | undefined;
+  cloud: CloudApi | undefined;
   onView: (view: SectionId) => void;
   onOpenForm: OpenForm;
   onPrintPerformance: (images: EvidenceImages) => void;
@@ -1442,6 +1446,7 @@ export function ToolView({
   if (view === "calendar") return <CalendarTool state={state} update={update} />;
   if (view === "survey") return <SurveyTool state={state} update={update} />;
   if (view === "about") return <AboutTool />;
+  if (view === "storage") return <StorageTool state={state} update={update} cloud={cloud} />;
   if (view === "assistant")
     return (
       <>

@@ -1101,3 +1101,44 @@ export function assistantBrief(state: AppState, student: Student, plans: { formI
   const brief = hideStudentNames(lines.join("\n"), state.students.map((item) => item.name));
   return brief.length > BRIEF_LIMIT ? `${brief.slice(0, BRIEF_LIMIT)}…` : brief;
 }
+
+/** كل الملفات المرفقة في المنصة (ملفات الطالبات وشواهد المعلمة) دون تكرار. */
+export function allAttachments(state: AppState): Attachment[] {
+  const seen = new Map<string, Attachment>();
+  for (const slots of Object.values(state.attachments)) {
+    for (const list of Object.values(slots)) {
+      for (const file of list) if (!seen.has(file.id)) seen.set(file.id, file);
+    }
+  }
+  return [...seen.values()];
+}
+
+export const BACKUP_APP = "masarat-backup";
+
+/** يقرأ ملف النسخة الاحتياطية الكاملة؛ null إن لم يكن ملف نسخة من هذه المنصة. */
+export function parseBackupFile(raw: string): { savedAt: string; state: unknown; files: Record<string, string> } | null {
+  try {
+    const data = JSON.parse(raw) as { app?: unknown; savedAt?: unknown; state?: unknown; files?: unknown };
+    if (data.app !== BACKUP_APP || typeof data.state !== "object" || data.state === null) return null;
+    const students = (data.state as { students?: unknown }).students;
+    if (!Array.isArray(students) || students.length === 0) return null;
+    const files: Record<string, string> = {};
+    if (data.files && typeof data.files === "object") {
+      for (const [id, value] of Object.entries(data.files as Record<string, unknown>)) {
+        if (typeof value === "string" && value.startsWith("data:")) files[id] = value;
+      }
+    }
+    return { savedAt: typeof data.savedAt === "string" ? data.savedAt : "", state: data.state, files };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * قاعدة المعلمة «لا تُفقد معلومة»: أسماء الطالبات الموجودات على الجهاز وغير الموجودات في النسخة
+ * التي ستُسترجع؛ الاسترجاع يحتاج تأكيداً صريحاً حين لا تكون القائمة فارغة.
+ */
+export function studentsLostByRestore(current: AppState, incoming: AppState): string[] {
+  const kept = new Set(incoming.students.map((student) => student.name.trim()));
+  return current.students.map((student) => student.name.trim()).filter((name) => !kept.has(name));
+}

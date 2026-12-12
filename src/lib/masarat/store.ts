@@ -29,15 +29,44 @@ export function defaultState(): AppState {
   };
 }
 
+/** يكمّل حالة محفوظة (من الجهاز أو نسخة احتياطية) بالحقول المبدئية؛ null إن لم تكن حالة منصة. */
+export function normalizeState(value: unknown): AppState | null {
+  if (typeof value !== "object" || value === null) return null;
+  const parsed = value as Partial<AppState>;
+  if (!Array.isArray(parsed.students) || parsed.students.length === 0) return null;
+  return { ...defaultState(), ...parsed, tools: { ...defaultTools(), ...(parsed.tools ?? {}) } };
+}
+
 function loadState(): AppState {
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return defaultState();
-    const parsed = JSON.parse(raw) as Partial<AppState>;
-    if (!Array.isArray(parsed.students) || parsed.students.length === 0) return defaultState();
-    return { ...defaultState(), ...parsed, tools: { ...defaultTools(), ...(parsed.tools ?? {}) } };
+    return (raw ? normalizeState(JSON.parse(raw)) : null) ?? defaultState();
   } catch {
     return defaultState();
+  }
+}
+
+const RESTORE_POINT = `${KEY}-before-restore`;
+
+/** نقطة رجوع تُحفظ قبل أي استرجاع حتى لا تُفقد بيانات الجهاز؛ false إن تعذّر حفظها. */
+export function keepRestorePoint(state: AppState): boolean {
+  try {
+    localStorage.setItem(RESTORE_POINT, JSON.stringify({ at: new Date().toISOString(), state }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function readRestorePoint(): { at: string; state: AppState } | null {
+  try {
+    const raw = localStorage.getItem(RESTORE_POINT);
+    if (!raw) return null;
+    const data = JSON.parse(raw) as { at?: string; state?: unknown };
+    const state = normalizeState(data.state);
+    return state ? { at: data.at ?? "", state } : null;
+  } catch {
+    return null;
   }
 }
 
