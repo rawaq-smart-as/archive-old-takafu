@@ -351,3 +351,17 @@
 .report td:nth-child(2) {
   white-space: nowrap;
 }
+
+.report .report-form + .report-form {
+  break-before: page;
+  page-break-before: always;
+}
+
+.report .report-field {
+  margin-top: 0.35rem;
+  white-space: pre-wrap;
+}
+
+.report .report-signs {
+  margin-top: 1.5rem;
+}

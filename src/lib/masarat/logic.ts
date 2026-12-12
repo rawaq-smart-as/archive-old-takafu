@@ -319,3 +319,34 @@ export function toCsv(entries: ArchiveEntry[]): string {
     .map((row) => row.map(csvCell).join(","))
     .join("\r\n");
 }
+
+/** قيم نموذج واحد من ملف حالة طالبة بعينها. */
+export function caseValues(
+  state: AppState,
+  studentId: string,
+  formId: string,
+): Record<string, string> {
+  return state.caseFiles[studentId]?.[formId] ?? {};
+}
+
+/** يحفظ قيمة حقل في ملف حالة الطالبة وحدها؛ القيمة الفارغة تحذف الحقل. */
+export function setCaseValue(
+  state: AppState,
+  studentId: string,
+  formId: string,
+  key: string,
+  value: string,
+): AppState {
+  const file = state.caseFiles[studentId] ?? {};
+  const values = { ...(file[formId] ?? {}) };
+  if (value.trim() === "") delete values[key];
+  else values[key] = value;
+  return {
+    ...state,
+    caseFiles: { ...state.caseFiles, [studentId]: { ...file, [formId]: values } },
+  };
+}
+
+export function tableKey(fieldId: string, row: number, column: number): string {
+  return `${fieldId}.${row}.${column}`;
+}

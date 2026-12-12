@@ -12,6 +12,7 @@ export function defaultState(): AppState {
     customLessons: [],
     records: {},
     archive: [],
+    caseFiles: {},
   };
 }
 

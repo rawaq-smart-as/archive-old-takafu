@@ -35,3 +35,5 @@ use the editor.
 - PDF export is `window.print()` of the `#masarat-report` element styled in `src/styles.css`; Word export reuses the same element. Why: browser PDF libraries break Arabic letter shaping.
 - Archive entries are snapshots; never rewrite them from lesson or student edits.
 - Standalone HTML is packaged by `scripts/build-standalone.mjs` from the same Masarat components and styles, with inline JS/CSS; inspect its temporary output before copying to public/downloads. Why: both delivery formats must share the same behaviour without runtime network dependencies.
+- Case-file forms are data in `src/lib/masarat/caseForms.ts`, rendered generically by `CaseFile.tsx`; add or change a form there, not in components. Why: the forms mirror Ministry documents and must be editable without touching UI code.
+- Every print/Word export goes through the export job state in `MasaratApp.tsx`, which decides what `#masarat-report` holds. Why: the student report and case forms share that one print element.

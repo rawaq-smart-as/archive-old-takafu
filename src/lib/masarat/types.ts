@@ -94,4 +94,6 @@ export interface AppState {
   customLessons: Lesson[];
   records: Record<string, LessonRecord>;
   archive: ArchiveEntry[];
+  /** ملف الحالة: معرّف الطالبة ← معرّف النموذج ← الحقل ← القيمة */
+  caseFiles: Record<string, Record<string, Record<string, string>>>;
 }

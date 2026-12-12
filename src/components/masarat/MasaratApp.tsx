@@ -22,6 +22,7 @@ import {
   hijriDate,
   lessonGames,
   recordKey,
+  setCaseValue,
   toCsv,
   todayIso,
 } from "@/lib/masarat/logic";
@@ -31,6 +32,7 @@ import type { AppState, Grade, Lesson, LessonRecord, SubjectId } from "@/lib/mas
 import { cn } from "@/lib/utils";
 
 import { OrderGameCard, QuizGame } from "./Games";
+import { CaseFile, CaseReport } from "./CaseFile";
 import { ArView, Lab3D } from "./Lab";
 import { ExplainCard, LinksGrid, ReadingCard, SpeechExamples, StrategyBloom } from "./LessonContent";
 import { AgentCard, ArchiveLog, IndexCard, MeasureCards, Report, WritingNotes } from "./Progress";
@@ -232,6 +234,24 @@ function Workspace({
   const [zoom, setZoom] = useState(100);
   const [board, setBoard] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // طلب تصدير: قائمة فارغة تعني تقرير الطالبة، وغيرها نماذج ملف الحالة
+  const [job, setJob] = useState<{ formIds: string[]; mode: "pdf" | "word"; name: string } | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (!job) return;
+    if (job.mode === "word") {
+      const report = document.getElementById("masarat-report");
+      if (report) void deliverFile(wordBlob(job.name, report.innerHTML), `${job.name}.doc`);
+      setJob(null);
+      return;
+    }
+    const done = () => setJob(null);
+    window.addEventListener("afterprint", done, { once: true });
+    window.print();
+    return () => window.removeEventListener("afterprint", done);
+  }, [job]);
 
   useEffect(() => {
     document.documentElement.style.fontSize = `${zoom}%`;
@@ -296,10 +316,10 @@ function Workspace({
 
   const fileName = `مسارات-التكافؤ-${student.name}`;
   const exportCsv = () => void deliverFile(csvBlob(toCsv(entries)), `${fileName}.csv`);
-  const exportWord = () => {
-    const report = document.getElementById("masarat-report");
-    if (report) void deliverFile(wordBlob(fileName, report.innerHTML), `${fileName}.doc`);
-  };
+  const exportWord = () => setJob({ formIds: [], mode: "word", name: fileName });
+  const exportCase = (formIds: string[], mode: "pdf" | "word") =>
+    setJob({ formIds, mode, name: `ملف-الحالة-${student.name}` });
+  const caseData = state.caseFiles[student.id] ?? {};
   const toggleFullscreen = () => {
     if (document.fullscreenElement) {
       void document.exitFullscreen();
@@ -369,7 +389,11 @@ function Workspace({
                 <Button size="sm" variant="outline" onClick={exportCsv}>
                   CSV
                 </Button>
-                <Button size="sm" variant="outline" onClick={() => window.print()}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setJob({ formIds: [], mode: "pdf", name: fileName })}
+                >
                   PDF
                 </Button>
               </div>
@@ -467,6 +491,18 @@ function Workspace({
                 ملف مستقل لكل طالبة، بلا مقارنة أو ترتيب بين الطالبات.
               </p>
             </section>
+          )}
+
+          {!preview && (
+            <CaseFile
+              key={student.id}
+              student={student}
+              data={caseData}
+              onChange={(formId, k, value) =>
+                update((s) => setCaseValue(s, student.id, formId, k, value))
+              }
+              onExport={exportCase}
+            />
           )}
 
           <section className="rounded-2xl border bg-card p-4 shadow-soft">
@@ -629,7 +665,11 @@ function Workspace({
         </main>
         {board && <Smartboard lesson={lesson} examples={examples} onClose={() => setBoard(false)} />}
       </div>
-      <Report student={student} entries={entries} />
+      {job && job.formIds.length > 0 ? (
+        <CaseReport student={student} data={caseData} formIds={job.formIds} />
+      ) : (
+        <Report student={student} entries={entries} />
+      )}
     </div>
   );
 }

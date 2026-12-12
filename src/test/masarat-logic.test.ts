@@ -4,6 +4,7 @@ import { lessonsFor } from "@/lib/masarat/lessons";
 import {
   BASELINE,
   archiveLesson,
+  caseValues,
   dayName,
   emptyRecord,
   equityIndex,
@@ -11,6 +12,7 @@ import {
   indexStatus,
   keepFinalDiacritics,
   recordKey,
+  setCaseValue,
 } from "@/lib/masarat/logic";
 import { defaultState } from "@/lib/masarat/store";
 import type { AppState, Lesson, Student } from "@/lib/masarat/types";
@@ -96,5 +98,19 @@ describe("الأرشفة المتتابعة", () => {
 
   it("تسمّي اليوم من التاريخ", () => {
     expect(dayName("2026-12-12")).toBe("السبت");
+  });
+});
+
+describe("ملف الحالة", () => {
+  it("ملف كل طالبة مستقل عن غيرها", () => {
+    const state = setCaseValue(defaultState(), "s1", "iep", "strengths", "تحب القراءة");
+    expect(caseValues(state, "s1", "iep")).toEqual({ strengths: "تحب القراءة" });
+    expect(caseValues(state, "s2", "iep")).toEqual({});
+    expect(caseValues(state, "s1", "final")).toEqual({});
+  });
+
+  it("القيمة الفارغة تحذف الحقل", () => {
+    const filled = setCaseValue(defaultState(), "s1", "iep", "needs", "الإملاء");
+    expect(caseValues(setCaseValue(filled, "s1", "iep", "needs", "  "), "s1", "iep")).toEqual({});
   });
 });

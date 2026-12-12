@@ -1,0 +1,344 @@
+import { useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { CASE_FORMS, CASE_SOURCES, YASEER_NOTES } from "@/lib/masarat/caseForms";
+import type { CaseField, CaseForm } from "@/lib/masarat/caseForms";
+import { tableKey } from "@/lib/masarat/logic";
+import type { Student } from "@/lib/masarat/types";
+import { cn } from "@/lib/utils";
+
+import { Section } from "./parts";
+
+type Values = Record<string, string>;
+type CaseFileData = Record<string, Values>;
+
+const SCHOOL = "متوسطة فاطمة بنت الخطاب";
+
+function FieldInput({
+  formId,
+  field,
+  values,
+  onChange,
+}: {
+  formId: string;
+  field: CaseField;
+  values: Values;
+  onChange: (key: string, value: string) => void;
+}) {
+  if (field.kind === "heading") {
+    return <h4 className="border-b pb-1 pt-2 font-bold text-primary md:col-span-2">{field.label}</h4>;
+  }
+  if (field.kind === "note") {
+    return (
+      <p className="rounded-xl bg-muted px-3 py-2 text-sm leading-relaxed md:col-span-2">
+        {field.text}
+      </p>
+    );
+  }
+  if (field.kind === "choice") {
+    const current = values[field.id] ?? "";
+    return (
+      <div className="grid gap-1" role="group" aria-label={field.label}>
+        <span className="text-sm font-medium">{field.label}</span>
+        <div className="flex flex-wrap gap-1.5">
+          {field.options.map((option) => (
+            <Button
+              key={option}
+              type="button"
+              size="sm"
+              variant={current === option ? "default" : "outline"}
+              aria-pressed={current === option}
+              onClick={() => onChange(field.id, current === option ? "" : option)}
+            >
+              {option}
+            </Button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  if (field.kind === "table") {
+    return (
+      <div className="grid min-w-0 gap-1 md:col-span-2">
+        <span className="text-sm font-medium">{field.label}</span>
+        <div className="overflow-x-auto rounded-xl border">
+          <table className="w-full min-w-[36rem] border-collapse text-sm">
+            <thead>
+              <tr className="bg-muted">
+                <th className="w-10 p-2 text-center">م</th>
+                {field.columns.map((col) => (
+                  <th key={col} className="p-2 text-start font-bold">
+                    {col}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {Array.from({ length: field.rows }, (_, r) => (
+                <tr key={r} className="border-t">
+                  <td className="p-1 text-center text-muted-foreground">{r + 1}</td>
+                  {field.columns.map((col, ci) => {
+                    const key = tableKey(field.id, r, ci);
+                    return (
+                      <td key={col} className="p-1">
+                        <Input
+                          aria-label={`${field.label} — ${col} — صف ${r + 1}`}
+                          value={values[key] ?? ""}
+                          onChange={(e) => onChange(key, e.target.value)}
+                          className="h-9"
+                        />
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
+  const inputId = `case-${formId}-${field.id}`;
+  return (
+    <div className={cn("grid gap-1", field.kind === "area" && "md:col-span-2")}>
+      <label htmlFor={inputId} className="text-sm font-medium">
+        {field.label}
+      </label>
+      {field.kind === "area" ? (
+        <Textarea
+          id={inputId}
+          value={values[field.id] ?? ""}
+          onChange={(e) => onChange(field.id, e.target.value)}
+          className="min-h-24 text-base leading-relaxed"
+        />
+      ) : (
+        <Input
+          id={inputId}
+          type={field.kind === "date" ? "date" : "text"}
+          value={values[field.id] ?? ""}
+          onChange={(e) => onChange(field.id, e.target.value)}
+          className="h-10"
+        />
+      )}
+    </div>
+  );
+}
+
+export function CaseFile({
+  student,
+  data,
+  onChange,
+  onExport,
+}: {
+  student: Student;
+  data: CaseFileData;
+  onChange: (formId: string, key: string, value: string) => void;
+  onExport: (formIds: string[], mode: "pdf" | "word") => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [formId, setFormId] = useState<string | null>(null);
+  const [refs, setRefs] = useState(false);
+  const form = CASE_FORMS.find((f) => f.id === formId);
+  const filled = (f: CaseForm) => Object.keys(data[f.id] ?? {}).length > 0;
+  const filledIds = CASE_FORMS.filter(filled).map((f) => f.id);
+
+  return (
+    <Section
+      icon="📁"
+      title={`ملف الحالة — ${student.name}`}
+      action={
+        <Button variant={open ? "default" : "outline"} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          {open ? "إغلاق الملف" : "فتح ملف الحالة"}
+        </Button>
+      }
+    >
+      <p className="text-sm leading-relaxed text-muted-foreground">
+        نماذج العمل المعتمدة في دليل وزارة التعليم لمعلمة صعوبات التعلم، وهي المعمول بها مع طالبات
+        برنامج يسير التعليمي. ملف خاص بهذه الطالبة وحدها · المعبّأ منه {filledIds.length} من{" "}
+        {CASE_FORMS.length}.
+      </p>
+      {open && (
+        <div className="mt-4 space-y-4">
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {CASE_FORMS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                aria-pressed={f.id === formId}
+                onClick={() => setFormId(f.id === formId ? null : f.id)}
+                className={cn(
+                  "flex min-w-0 items-start gap-2 rounded-xl border-2 p-3 text-start transition-colors",
+                  f.id === formId ? "border-primary bg-primary-soft" : "border-transparent bg-muted hover:border-border",
+                )}
+              >
+                <span aria-hidden="true">{filled(f) ? "✅" : "📄"}</span>
+                <span className="min-w-0">
+                  <span className="block text-xs text-muted-foreground">نموذج رقم ({f.number})</span>
+                  <span className="block font-bold leading-snug">{f.title}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+
+          {form && (
+            <div className="rounded-2xl border bg-background p-4">
+              <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                <div className="min-w-0">
+                  <h3 className="text-xl font-extrabold leading-snug">
+                    نموذج رقم ({form.number}): {form.title}
+                  </h3>
+                  <p className="text-sm text-muted-foreground">
+                    {student.name} · {student.grade} · {SCHOOL}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <Button size="sm" variant="outline" onClick={() => onExport([form.id], "pdf")}>
+                    طباعة النموذج / PDF
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => onExport([form.id], "word")}>
+                    النموذج Word
+                  </Button>
+                </div>
+              </div>
+              <div className="mt-4 grid gap-3 md:grid-cols-2">
+                {form.fields.map((field, i) => (
+                  <FieldInput
+                    key={`${form.id}-${i}`}
+                    formId={form.id}
+                    field={field}
+                    values={data[form.id] ?? {}}
+                    onChange={(key, value) => onChange(form.id, key, value)}
+                  />
+                ))}
+              </div>
+              <p className="mt-3 text-sm text-muted-foreground">يُحفظ تلقائياً في ملف هذه الطالبة.</p>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              disabled={filledIds.length === 0}
+              onClick={() => onExport(filledIds, "pdf")}
+            >
+              طباعة ملف الحالة كاملاً
+            </Button>
+            <Button variant="outline" aria-expanded={refs} onClick={() => setRefs((r) => !r)}>
+              📚 المراجع الرسمية وضوابط برنامج يسير
+            </Button>
+          </div>
+
+          {refs && (
+            <div className="rounded-2xl border bg-background p-4">
+              <h3 className="font-bold">من وثيقة «آلية العمل في برنامج يسير التعليمي» (١٤٣٧هـ)</h3>
+              <ul className="mt-2 list-disc space-y-1 pe-0 ps-5 leading-relaxed">
+                {YASEER_NOTES.map((note) => (
+                  <li key={note}>{note}</li>
+                ))}
+              </ul>
+              <p className="mt-2 text-sm text-muted-foreground">
+                راجعي آخر تعاميم إدارة التعليم، فقد تُحدَّث الضوابط بعد صدور الوثيقة.
+              </p>
+              <h3 className="mt-4 font-bold">المصادر</h3>
+              <ul className="mt-2 space-y-1">
+                {CASE_SOURCES.map((source) => (
+                  <li key={source.url}>
+                    <a
+                      href={source.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-primary underline underline-offset-4"
+                    >
+                      {source.title}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+    </Section>
+  );
+}
+
+const BLANK = "……………………";
+
+/** نماذج ملف الحالة للطباعة PDF والتصدير Word، للطالبة المختارة فقط. */
+export function CaseReport({
+  student,
+  data,
+  formIds,
+}: {
+  student: Student;
+  data: CaseFileData;
+  formIds: string[];
+}) {
+  const forms = CASE_FORMS.filter((f) => formIds.includes(f.id));
+  return (
+    <div id="masarat-report" className="report print-only" dir="rtl">
+      {forms.map((form) => {
+        const values = data[form.id] ?? {};
+        return (
+          <div key={form.id} className="report-form">
+            <p>
+              {SCHOOL} — برنامج يسير التعليمي — نموذج رقم ({form.number})
+            </p>
+            <h1>{form.title}</h1>
+            <p>
+              اسم الطالبة: {student.name} — الصف: {student.grade}
+            </p>
+            {form.fields.map((field, i) => {
+              if (field.kind === "heading") return <h2 key={i}>{field.label}</h2>;
+              if (field.kind === "note") {
+                return (
+                  <p key={i} className="report-field">
+                    {field.text}
+                  </p>
+                );
+              }
+              if (field.kind === "table") {
+                return (
+                  <div key={i}>
+                    <h2>{field.label}</h2>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>م</th>
+                          {field.columns.map((col) => (
+                            <th key={col}>{col}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {Array.from({ length: field.rows }, (_, r) => (
+                          <tr key={r}>
+                            <td>{r + 1}</td>
+                            {field.columns.map((col, ci) => (
+                              <td key={col}>{values[tableKey(field.id, r, ci)] ?? "\u00a0"}</td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              }
+              return (
+                <p key={i} className="report-field">
+                  <strong>{field.label}: </strong>
+                  {values[field.id] ?? BLANK}
+                </p>
+              );
+            })}
+            <p className="report-signs">
+              {form.signatures.map((s) => `${s}: ${BLANK}`).join("     ")}
+            </p>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
