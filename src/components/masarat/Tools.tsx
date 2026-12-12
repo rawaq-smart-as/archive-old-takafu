@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { DAY_PERIODS, IEP_GRID_ID } from "@/lib/masarat/caseForms";
 import {
   sessionSchedule,
+  completedSessions,
   approvePlan,
   cancelApproval,
   dayName,
@@ -305,7 +306,7 @@ function RecordsTool({
                   <div className="min-w-0">
                     <p className="font-bold">
                       {recordTitle(tool, record)}
-                      {record.values["done"] && (
+                      {record.values["done"] && (tool.id !== "sessions" || completedSessions([record], student.id).length > 0) && (
                         <span className="ms-2 rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">
                           منجز {record.values["done"]}
                         </span>

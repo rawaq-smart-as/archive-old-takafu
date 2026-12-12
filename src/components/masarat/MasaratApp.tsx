@@ -63,6 +63,7 @@ import { OrderGameCard, QuizGame } from "./Games";
 import { CaseFile, CaseReport } from "./CaseFile";
 import { InterventionPlanCard, PlanReport } from "./InterventionPlan";
 import { IepWizard } from "./IepWizard";
+import { CompletedLessons } from "./CompletedLessons";
 import { ArView, Lab3D } from "./Lab";
 import { PdfStudentImport } from "./PdfStudentImport";
 import {
@@ -830,6 +831,7 @@ function Workspace({
               key={`iep-${student.id}-${iepPlan}-${iepStep ?? ""}`}
               initialStep={iepStep}
               caseFile={caseData}
+              sessions={state.tools.records["sessions"] ?? []}
               student={student}
               formId={iepPlan}
               onPlan={(id) => {
@@ -1038,6 +1040,7 @@ function Workspace({
                     </Button>
                   </div>
                   <ArchiveLog entries={entries} />
+                  <CompletedLessons records={state.tools.records["sessions"] ?? []} studentId={student.id} caseFile={caseData} />
                   <p className="text-center text-sm text-muted-foreground">
                     تُحفظ كل البيانات تلقائياً على هذا الجهاز. ملفات Word و CSV و PDF تخص الطالبة
                     المختارة فقط.

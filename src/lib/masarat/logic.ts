@@ -746,6 +746,19 @@ export function toolRecords(state: AppState, toolId: string, studentId: string |
   return (state.tools.records[toolId] ?? []).filter((record) => record.studentId === studentId);
 }
 
+/** إنجاز تنفيذ موثق، لا إثبات إتقان الهدف؛ التحضير وحده لا يكفي. */
+export function completedSessions(records: ToolRecord[], studentId: string, planId?: string): ToolRecord[] {
+  return records.filter((record) => {
+    const v = record.values;
+    const done = v["done"] ?? "";
+    const date = asUtc(done);
+    return record.studentId === studentId && v["report"] === "نعم" &&
+      !!v["evidence"]?.trim() && /^\d{4}-\d{2}-\d{2}$/.test(done) &&
+      !!date && date.toISOString().slice(0, 10) === done &&
+      (!planId || iepPlanOfSubject(v["subject"] ?? "") === planId);
+  }).sort((a, b) => (b.values["done"] ?? "").localeCompare(a.values["done"] ?? ""));
+}
+
 /** أسابيع الدراسة من الأحد إلى الخميس ابتداءً من أسبوع تاريخ البداية. */
 export function schoolWeeks(startIso: string, count = 18): { n: number; from: string; to: string }[] {
   const start = asUtc(startIso);

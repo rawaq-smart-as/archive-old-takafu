@@ -5,6 +5,7 @@ import { CASE_FORMS, IEP_PLANS, IEP_STEPS } from "@/lib/masarat/caseForms";
 import {
   fieldsProgress,
   sessionSchedule,
+  completedSessions,
   studentTimetable,
   iepPlanOfSubject,
   toggleLine,
@@ -66,6 +67,15 @@ function measured(state: AppState): AppState {
 }
 
 describe("مؤشر تكافؤ الفرص", () => {
+  it("لا يعد التحضير إنجازاً ويشترط تقريراً وشاهداً وتاريخاً صحيحاً ويفصل الطالبات والمواد", () => {
+    const r = { id: "r1", studentId: "s1", updatedAt: "", history: [], values: { subject: "الرياضيات", prep: "نعم", report: "نعم", evidence: "تقرير التنفيذ.pdf", done: "2026-11-16" } };
+    expect(completedSessions([r], "s1", "iep-math")).toEqual([r]);
+    expect(completedSessions([r], "s2")).toEqual([]);
+    expect(completedSessions([r], "s1", "iep")).toEqual([]);
+    for (const change of [{ report: "" }, { evidence: "" }, { done: "" }, { done: "2026-02-30" }]) {
+      expect(completedSessions([{ ...r, values: { ...r.values, ...change } }], "s1")).toEqual([]);
+    }
+  });
   it("خط الأساس 70", () => {
     expect(BASELINE).toBe(70);
     expect(indexStatus(70)).toBe("at");

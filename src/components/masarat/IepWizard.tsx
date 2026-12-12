@@ -4,13 +4,14 @@ import { Button } from "@/components/ui/button";
 import { CASE_FORMS, IEP_FORM_ID, IEP_PHRASES, IEP_PLANS, IEP_STEPS } from "@/lib/masarat/caseForms";
 import type { CaseField } from "@/lib/masarat/caseForms";
 import { fieldsProgress, tableKey, toggleLine } from "@/lib/masarat/logic";
-import type { Attachment, IepReader, Student } from "@/lib/masarat/types";
+import type { Attachment, IepReader, Student, ToolRecord } from "@/lib/masarat/types";
 import { cn } from "@/lib/utils";
 
 import { Attachments } from "./Attachments";
 import { FieldInput, Timetable } from "./CaseFile";
 import { Section } from "./parts";
 import { SmartIepImport } from "./SmartIepImport";
+import { CompletedLessons } from "./CompletedLessons";
 
 type Values = Record<string, string>;
 
@@ -94,6 +95,7 @@ export function IepWizard({
   onPlan,
   initialStep,
   caseFile,
+  sessions,
   values,
   files,
   approval,
@@ -114,6 +116,7 @@ export function IepWizard({
   initialStep?: string | null | undefined;
   /** ملف حالة الطالبة كله، لعرض جدولها الزمني الموحّد */
   caseFile: Record<string, Values>;
+  sessions: ToolRecord[];
   /** قيم نموذج (9) لهذه المادة في ملف حالة الطالبة */
   values: Values;
   /** مرفقات PDF لكل موضع في ملف هذه الطالبة */
@@ -285,6 +288,10 @@ export function IepWizard({
             );
           })}
         </div>
+
+        {(step.id === "goals" || last) && (
+          <CompletedLessons records={sessions} studentId={student.id} planId={formId} caseFile={caseFile} />
+        )}
 
         {step.id === "schedule" && (
           <div className="mt-4">

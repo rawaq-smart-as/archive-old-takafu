@@ -33,7 +33,7 @@ use the editor.
 - Platform logic (scores, index, archiving, diacritics, CSV) is pure code in `src/lib/masarat/logic.ts` with tests in `src/test/masarat-logic.test.ts`; components only call it. Why: these are the owner's rules and must stay testable.
 - App data lives in one localStorage object managed by `src/lib/masarat/store.ts`, read after mount only. Why: the owner asked for on-device storage, and reading it during render breaks hydration.
 - PDF export is `window.print()` of the `#masarat-report` element styled in `src/styles.css`; Word export reuses the same element. Why: browser PDF libraries break Arabic letter shaping.
-- Archive entries are snapshots; never rewrite them from lesson or student edits.
+- Archive entries are immutable snapshots. CompletedLessons derives documented execution from sessions with report, evidence and valid done date via completedSessions; never infer goal mastery or rewrite preparation. Why: reports prove teaching, not mastery.
 - Standalone HTML is packaged by `scripts/build-standalone.mjs` from the same Masarat components and styles, inline JS/CSS; inspect its temporary output before copying to public/downloads. Why: both formats share behaviour with no runtime network.
 - Case-file forms are data in `src/lib/masarat/caseForms.ts`, rendered generically by `CaseFile.tsx`; add or change a form there, not in components. Why: the forms mirror Ministry documents and must be editable without touching UI code.
 - Every print/Word export goes through the export job state in `MasaratApp.tsx`, which decides what `#masarat-report` holds. Why: the student report and case forms share that one print element.
