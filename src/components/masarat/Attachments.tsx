@@ -1,10 +1,10 @@
-import { FileText, FileUp, Trash2 } from "lucide-react";
+import { FileText, FileUp, ImageIcon, Trash2 } from "lucide-react";
 import { useId, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { deliverFile } from "@/lib/masarat/browser";
 import { deleteFile, loadFile, saveFile } from "@/lib/masarat/files";
-import { MAX_PDF_MB, pdfProblem } from "@/lib/masarat/logic";
+import { MAX_PDF_MB, evidenceProblem, pdfProblem } from "@/lib/masarat/logic";
 import type { Attachment } from "@/lib/masarat/types";
 
 function sizeLabel(bytes: number): string {
@@ -18,7 +18,10 @@ export function Attachments({
   onAdd,
   onRemove,
   hint,
+  images,
 }: {
+  /** يقبل الصور مع PDF (شواهد الأداء) */
+  images?: boolean;
   label: string;
   /** توضيح يظهر تحت القائمة عمّا يفعله الإرفاق في هذا الموضع */
   hint?: string | undefined;
@@ -38,9 +41,9 @@ export function Attachments({
     const notes: string[] = [];
     try {
       for (const file of files) {
-        const problem = pdfProblem(file);
+        const problem = images ? evidenceProblem(file) : pdfProblem(file);
         if (problem === "type") {
-          notes.push(`«${file.name}» ليس ملف PDF. اختاري ملفاً بصيغة PDF.`);
+          notes.push(images ? `«${file.name}» ليس صورة ولا ملف PDF.` : `«${file.name}» ليس ملف PDF. اختاري ملفاً بصيغة PDF.`);
           continue;
         }
         if (problem === "size") {
@@ -71,7 +74,7 @@ export function Attachments({
         setMessage(`ملف «${item.name}» غير موجود على هذا الجهاز. أُرفق من جهاز أو متصفح آخر.`);
         return;
       }
-      await deliverFile(new Blob([blob], { type: "application/pdf" }), item.name);
+      await deliverFile(new Blob([blob], { type: blob.type || "application/pdf" }), item.name);
     } catch {
       setMessage("تعذّر فتح الملف.");
     }
@@ -97,10 +100,10 @@ export function Attachments({
           ref={input}
           id={inputId}
           type="file"
-          accept="application/pdf,.pdf"
+          accept={images ? "application/pdf,.pdf,image/png,image/jpeg,image/webp" : "application/pdf,.pdf"}
           multiple
           className="sr-only"
-          aria-label={`اختيار ملف PDF — ${label}`}
+          aria-label={`${images ? "اختيار صورة أو ملف PDF" : "اختيار ملف PDF"} — ${label}`}
           onChange={(e) => {
             const files = Array.from(e.target.files ?? []);
             e.target.value = "";
@@ -109,7 +112,7 @@ export function Attachments({
         />
         <Button size="sm" disabled={busy} onClick={() => input.current?.click()}>
           <FileUp aria-hidden="true" />
-          {busy ? "جارٍ الحفظ…" : "إرفاق PDF"}
+          {busy ? "جارٍ الحفظ…" : images ? "إرفاق صورة أو PDF" : "إرفاق PDF"}
         </Button>
       </div>
       {items.length > 0 && (
@@ -119,7 +122,11 @@ export function Attachments({
               key={item.id}
               className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-lg bg-muted px-2 py-1.5"
             >
-              <FileText className="size-5 shrink-0 text-destructive" aria-hidden="true" />
+              {/\.pdf$/i.test(item.name) ? (
+                <FileText className="size-5 shrink-0 text-destructive" aria-hidden="true" />
+              ) : (
+                <ImageIcon className="size-5 shrink-0 text-primary" aria-hidden="true" />
+              )}
               <button
                 type="button"
                 className="min-w-0 truncate text-start font-medium underline-offset-4 hover:underline"

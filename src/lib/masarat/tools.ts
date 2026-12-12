@@ -28,6 +28,7 @@ export type SectionId =
   | "contact"
   | "meetings"
   | "teacher-table"
+  | "performance"
   | "exit"
   | "transfer"
   | "tasks"
@@ -63,6 +64,7 @@ export const SECTIONS: SectionInfo[] = [
   { id: "assistant", label: "المساعد", icon: "💬", hint: "إجابات جاهزة عن استخدام المنصة وحفظ الملفات", student: false },
   { id: "about", label: "عن المنصة", icon: "ℹ️", hint: "ترتيب العمل المقترح وملاحظات المنصة", student: false },
   { id: "survey", label: "الاستبيان", icon: "⭐", hint: "تقييمكِ للمنصة وملاحظاتكِ", student: false },
+  { id: "performance", label: "شواهد الأداء", icon: "🏆", hint: "شواهد الأداء الوظيفي للمعلمة: من المنصة ومن الصور وملفات PDF", student: false },
   { id: "contact", label: "تواصل معلمة صعوبات التعلم", icon: "💬", hint: "", student: false, hub: true },
   { id: "meetings", label: "جدول اجتماعات فريق العمل", icon: "🗓️", hint: "", student: false, hub: true },
   { id: "teacher-table", label: "جدول المعلمة", icon: "🗓️", hint: "", student: false, hub: true },
@@ -102,7 +104,67 @@ export const WORK_HUB: HubCard[] = [
   { title: "تقارير الفعاليات", hint: "توثيق الفعاليات والأنشطة التي نفّذتِها", icon: "events", target: { view: "events" } },
   { title: "التعزيز", hint: "ما قُدّم للطالبة من تعزيز وأثره", icon: "reinforce", target: { view: "reinforce" } },
   { title: "التطوير المهني", hint: "الدورات والورش وتقاريرها", icon: "development", target: { view: "development" } },
+  { title: "شواهد الأداء الوظيفي", hint: "شواهدكِ لكل عنصر: من المنصة ومن الصور وملفات PDF", icon: "performance", target: { view: "performance" } },
 ];
+
+/** صاحبة مرفقات المعلمة نفسها داخل state.attachments (ليست طالبة). */
+export const TEACHER_FILES_ID = "teacher";
+
+/** مصدر شاهد من بيانات المنصة نفسها: يُعدّ ولا يُخزَّن. */
+export interface EvidenceSource {
+  label: string;
+  view: SectionId;
+  kind: "records" | "prepared" | "followed" | "archive" | "lessons" | "iepPlans";
+  /** معرّف القسم حين kind = records */
+  tool?: string;
+}
+
+export interface PerformanceElement {
+  n: number;
+  title: string;
+  /** الوزن النسبي بالمئة */
+  weight: number;
+  /** أمثلة شواهد من الجدول الذي أرفقته المعلمة */
+  examples: string[];
+  sources: EvidenceSource[];
+}
+
+const SRC = {
+  sessions: { label: "الحصص المنفذة", view: "sessions", kind: "records", tool: "sessions" },
+  prepared: { label: "حصص لها تحضير (نموذج 13)", view: "sessions", kind: "prepared" },
+  followed: { label: "حصص عليها ملاحظة متابعة", view: "iep", kind: "followed" },
+  distribution: { label: "توزيع الدروس على الأسابيع", view: "distribution", kind: "records", tool: "distribution" },
+  development: { label: "أنشطة التطوير المهني", view: "development", kind: "records", tool: "development" },
+  minutes: { label: "محاضر الاجتماعات", view: "minutes", kind: "records", tool: "minutes" },
+  meetings: { label: "اجتماعات فريق العمل", view: "meetings", kind: "records", tool: "meetings" },
+  contact: { label: "سجلات التواصل", view: "contact", kind: "records", tool: "contact" },
+  curriculum: { label: "مهارات المنهج واستراتيجياتها", view: "curriculum", kind: "records", tool: "curriculum" },
+  archive: { label: "قياسات قبلية وبعدية مؤرشفة", view: "lessons", kind: "archive" },
+  iepPlans: { label: "خطط فردية معبّأة", view: "iep", kind: "iepPlans" },
+  lessons: { label: "دروس تفاعلية أضفتِها", view: "lessons", kind: "lessons" },
+  events: { label: "تقارير الفعاليات", view: "events", kind: "records", tool: "events" },
+  reinforce: { label: "سجلات التعزيز", view: "reinforce", kind: "records", tool: "reinforce" },
+  tests: { label: "نتائج الاختبارات التشخيصية", view: "tests", kind: "records", tool: "tests" },
+} satisfies Record<string, EvidenceSource>;
+
+/** عناصر تقويم الأداء الوظيفي وأوزانها كما في الجدول الذي أرفقته المعلمة (ليس نصاً رسمياً متحققاً منه). */
+export const PERFORMANCE_ELEMENTS: PerformanceElement[] = [
+  { n: 1, title: "أداء الواجبات الوظيفية", weight: 10, examples: ["سجل الدوام الرسمي", "سجل المناوبة والإشراف", "سجل الانتظار", "خطة توزيع المنهج"], sources: [SRC.sessions, SRC.distribution] },
+  { n: 2, title: "التفاعل مع المجتمع المهني", weight: 10, examples: ["سجل مجتمعات التعلم", "سجل تبادل الزيارات", "تقرير درس تطبيقي", "شهادات حضور"], sources: [SRC.development, SRC.minutes, SRC.meetings] },
+  { n: 3, title: "التفاعل مع أولياء الأمور", weight: 10, examples: ["صور من الجمعية العمومية", "تقرير اجتماع مع ولي الأمر", "نسخة من الخطة الأسبوعية"], sources: [SRC.contact] },
+  { n: 4, title: "التنويع في استراتيجيات التدريس", weight: 10, examples: ["تقرير عن تطبيق استراتيجية", "ملف إنجاز المعلمة"], sources: [SRC.prepared, SRC.curriculum] },
+  { n: 5, title: "تحسين نتائج المتعلمين", weight: 10, examples: ["نتائج الاختبارات القبلية والبعدية", "كشف متابعة الطالبات"], sources: [SRC.archive, SRC.followed] },
+  { n: 6, title: "إعداد وتنفيذ خطة التعلم", weight: 10, examples: ["خطة توزيع المنهج", "نماذج من إعداد الدروس", "نماذج من الواجبات والاختبارات"], sources: [SRC.iepPlans, SRC.prepared, SRC.distribution] },
+  { n: 7, title: "توظيف تقنيات ووسائل التعلم المناسبة", weight: 10, examples: ["صور من الوسائل التعليمية", "تقرير عن برنامج تقني"], sources: [SRC.lessons, SRC.events] },
+  { n: 8, title: "تهيئة البيئة التعليمية", weight: 5, examples: ["تقرير تصنيف الطالبات حسب أنماط التعلم", "نماذج من التحفيز المادي والمعنوي"], sources: [SRC.reinforce] },
+  { n: 9, title: "الإدارة الصفية", weight: 5, examples: ["كشف المتابعة", "تطبيق إدارة الصف"], sources: [SRC.sessions, SRC.followed] },
+  { n: 10, title: "تحليل نتائج المتعلمين وتشخيص مستوياتهم", weight: 10, examples: ["تقرير تحليل نتائج الطالبات", "سجل معالجة الفاقد التعليمي"], sources: [SRC.tests, SRC.archive] },
+  { n: 11, title: "تنوع أساليب التقويم", weight: 10, examples: ["نماذج من الاختبارات", "ملفات إنجاز الطالبات", "نماذج من المهام الأدائية والمشاريع"], sources: [SRC.tests, SRC.archive] },
+];
+
+export function performanceSlot(n: number): string {
+  return `performance-${n}`;
+}
 
 export function isSectionId(value: unknown): value is SectionId {
   return SECTIONS.some((section) => section.id === value);

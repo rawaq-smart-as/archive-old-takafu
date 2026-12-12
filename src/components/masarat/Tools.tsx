@@ -17,6 +17,10 @@ import {
   hijriDate,
   parseQuestionLines,
   planApproval,
+  addAttachment,
+  attachmentsOf,
+  evidenceCount,
+  removeAttachment,
   removeToolRecord,
   saveToolRecord,
   setToolValue,
@@ -28,6 +32,9 @@ import {
 import {
   ASSISTANT_ANSWERS,
   DEFAULT_WORK_FILES,
+  PERFORMANCE_ELEMENTS,
+  TEACHER_FILES_ID,
+  performanceSlot,
   RECORD_TOOLS,
   SECTIONS,
   SURVEY_STATEMENTS,
@@ -46,6 +53,7 @@ import type {
 import { deliverFile, wordBlob } from "@/lib/masarat/browser";
 import { cn } from "@/lib/utils";
 
+import { Attachments } from "./Attachments";
 import { QuizGame } from "./Games";
 import { SectionIcon } from "./icons";
 import { Section } from "./parts";
@@ -543,6 +551,94 @@ function RecordsTool({
           })}
         </ul>
       )}
+    </Section>
+  );
+}
+
+/** شواهد الأداء الوظيفي للمعلمة: لكل عنصر شواهده من المنصة وما ترفعه من صور وملفات PDF. */
+function PerformanceTool({ state, update, onView }: { state: AppState; update: Update; onView: (view: SectionId) => void }) {
+  const rows = PERFORMANCE_ELEMENTS.map((element) => {
+    const files = attachmentsOf(state, TEACHER_FILES_ID, performanceSlot(element.n));
+    const sources = element.sources.map((source) => ({ source, count: evidenceCount(state, source) }));
+    const platform = sources.reduce((sum, item) => sum + item.count, 0);
+    return { element, files, sources, platform };
+  });
+  const covered = rows.filter((row) => row.files.length > 0 || row.platform > 0).length;
+  const uploaded = rows.reduce((sum, row) => sum + row.files.length, 0);
+
+  const download = () => {
+    const body = rows
+      .map(
+        (row) =>
+          `<tr><td>${row.element.n}</td><td>${escapeHtml(row.element.title)}</td><td>${row.element.weight}%</td><td>${
+            row.sources
+              .filter((item) => item.count > 0)
+              .map((item) => `${escapeHtml(item.source.label)}: ${item.count}`)
+              .join("<br>") || "&nbsp;"
+          }</td><td>${row.files.map((file) => escapeHtml(file.name)).join("<br>") || "&nbsp;"}</td></tr>`,
+      )
+      .join("");
+    const html = `<p>${SHEET_SCHOOL}</p><h1>شواهد الأداء الوظيفي</h1><table><thead><tr><th>م</th><th>العنصر</th><th>الوزن</th><th>شواهد من المنصة</th><th>الشواهد المرفوعة</th></tr></thead><tbody>${body}</tbody></table><p style="margin-top:24pt">المعلمة: ……………………&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;مديرة المدرسة: ……………………</p>`;
+    void deliverFile(wordBlob("شواهد-الأداء-الوظيفي", html), "شواهد-الأداء-الوظيفي.doc");
+  };
+
+  return (
+    <Section
+      icon="🏆"
+      title="شواهد الأداء الوظيفي"
+      action={
+        <Button variant="outline" onClick={download}>
+          <Download aria-hidden="true" />
+          تنزيل ملف الشواهد
+        </Button>
+      }
+    >
+      <p className="leading-relaxed text-muted-foreground">
+        لكل عنصر من عناصر تقويم الأداء: شواهدكِ الموجودة في المنصة تُعدّ تلقائياً، وأضيفي إليها صوراً أو ملفات PDF.
+        الشواهد تخصكِ أنتِ، وأعداد المنصة مجموعة من ملفات الطالبات كلها دون أسماء.
+      </p>
+      <p className="mt-2 rounded-xl bg-accent px-3 py-2 text-sm font-bold text-accent-foreground">
+        ⚠️ العناصر والأوزان وأمثلة الشواهد من الجدول الذي أرفقتِه، وليست نصاً رسمياً متحققاً منه؛ بانتظار التحقق من الدليل المعتمد.
+      </p>
+      <p className="mt-2 font-bold">
+        عناصر لها شواهد: {covered} من {rows.length} · الملفات المرفوعة: {uploaded}
+      </p>
+      <ol className="mt-3 space-y-3">
+        {rows.map(({ element, files, sources }) => (
+          <li key={element.n} className="min-w-0 space-y-2 rounded-2xl border bg-background p-3">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2">
+              <h3 className="min-w-0 text-lg font-extrabold leading-snug">
+                {element.n}. {element.title}
+              </h3>
+              <span className="rounded-full bg-primary-soft px-2 py-0.5 text-sm font-bold text-primary">
+                الوزن {element.weight}%
+              </span>
+            </div>
+            <p className="text-sm text-muted-foreground">أمثلة شواهد: {element.examples.join("، ")}.</p>
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`شواهد المنصة — ${element.title}`}>
+              <span className="text-sm font-bold">من المنصة:</span>
+              {sources.map(({ source, count }) => (
+                <Button
+                  key={source.label}
+                  size="sm"
+                  variant={count > 0 ? "secondary" : "ghost"}
+                  className="h-auto min-h-8 whitespace-normal py-1"
+                  onClick={() => onView(source.view)}
+                >
+                  {source.label}: {count}
+                </Button>
+              ))}
+            </div>
+            <Attachments
+              images
+              label={`شواهد مرفوعة — ${element.title}`}
+              items={files}
+              onAdd={(a) => update((s) => addAttachment(s, TEACHER_FILES_ID, performanceSlot(element.n), a))}
+              onRemove={(id) => update((s) => removeAttachment(s, TEACHER_FILES_ID, performanceSlot(element.n), id))}
+            />
+          </li>
+        ))}
+      </ol>
     </Section>
   );
 }
@@ -1231,6 +1327,7 @@ export function ToolView({
         <WorkFiles state={state} update={update} />
       </>
     );
+  if (view === "performance") return <PerformanceTool state={state} update={update} onView={onView} />;
   if (view === "calendar") return <CalendarTool state={state} update={update} />;
   if (view === "survey") return <SurveyTool state={state} update={update} />;
   if (view === "about") return <AboutTool />;

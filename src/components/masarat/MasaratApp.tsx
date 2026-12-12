@@ -62,6 +62,7 @@ import { cn } from "@/lib/utils";
 
 import { OrderGameCard, QuizGame } from "./Games";
 import { CaseFile, CaseReport } from "./CaseFile";
+import { StudentPlans } from "./StudentPlans";
 import { InterventionPlanCard, PlanReport } from "./InterventionPlan";
 import { IepWizard } from "./IepWizard";
 import { CompletedLessons } from "./CompletedLessons";
@@ -814,6 +815,21 @@ function Workspace({
                 setCaseForm(formId);
                 onView("cases");
               }}
+            />
+          )}
+
+          {!preview && (view === "cases" || view === "students" || view === "plans") && (
+            <StudentPlans
+              student={student}
+              caseFile={caseData}
+              files={state.attachments[student.id] ?? {}}
+              sessions={state.tools.records["sessions"] ?? []}
+              onOpen={(formId, stepId) => {
+                setIepPlan(formId);
+                setIepStep(stepId);
+                onView("iep");
+              }}
+              onPrint={(formId) => exportCase([formId], "pdf")}
             />
           )}
 

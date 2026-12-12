@@ -40,6 +40,8 @@ import {
   parseStudentFile,
   attachmentsOf,
   pdfProblem,
+  evidenceProblem,
+  evidenceCount,
   keepFinalDiacritics,
   parseScore,
   mergeCaseValues,
@@ -50,6 +52,7 @@ import {
   setCaseValue,
 } from "@/lib/masarat/logic";
 import { defaultState } from "@/lib/masarat/store";
+import { PERFORMANCE_ELEMENTS } from "@/lib/masarat/tools";
 import type { AppState, IepSuggestion, Lesson, Student } from "@/lib/masarat/types";
 
 const student: Student = { id: "s1", name: "سارة", grade: "ثاني متوسط" };
@@ -466,5 +469,37 @@ describe("الوكيل الذكي للبرنامج التربوي الفردي",
     expect(sessionSchedule(file, { subject: "الرياضيات", date: tuesday, period: "6" }, "grid", 7)?.status).toBe("day");
     expect(sessionSchedule(file, { subject: "لغتي الخالدة", date: "2026-10-28", period: "2" }, "grid", 7)?.status).toBe("day");
     expect(sessionSchedule(file, { subject: "لغتي الخالدة", date: "" }, "grid", 7)).toBeNull();
+  });
+});
+
+describe("شواهد الأداء الوظيفي", () => {
+  it("أوزان العناصر الأحد عشر مجموعها 100", () => {
+    expect(PERFORMANCE_ELEMENTS).toHaveLength(11);
+    expect(PERFORMANCE_ELEMENTS.reduce((sum, element) => sum + element.weight, 0)).toBe(100);
+  });
+
+  it("الشاهد المرفوع صورة أو PDF فقط", () => {
+    expect(evidenceProblem({ name: "شاهد.jpg", type: "image/jpeg", size: 1000 })).toBeNull();
+    expect(evidenceProblem({ name: "شاهد.pdf", type: "application/pdf", size: 1000 })).toBeNull();
+    expect(evidenceProblem({ name: "عرض.pptx", type: "application/vnd.ms-powerpoint", size: 1000 })).toBe("type");
+    expect(evidenceProblem({ name: "شاهد.png", type: "image/png", size: 21 * 1024 * 1024 })).toBe("size");
+  });
+
+  it("شواهد المنصة تُعدّ من سجلاتها", () => {
+    const base = defaultState();
+    const record = (id: string, values: Record<string, string>) => ({ id, studentId: "s-demo", values, updatedAt: "", history: [] });
+    const state = {
+      ...base,
+      tools: {
+        ...base.tools,
+        records: { sessions: [record("a", { prep: "نعم", follow: "أتقنت" }), record("b", {})], contact: [record("c", {})] },
+      },
+      caseFiles: { "s-demo": { iep: { year: "1448" }, "iep-math": {}, final: { x: "1" } } },
+    };
+    expect(evidenceCount(state, { kind: "records", tool: "sessions" })).toBe(2);
+    expect(evidenceCount(state, { kind: "prepared" })).toBe(1);
+    expect(evidenceCount(state, { kind: "followed" })).toBe(1);
+    expect(evidenceCount(state, { kind: "records", tool: "contact" })).toBe(1);
+    expect(evidenceCount(state, { kind: "iepPlans" })).toBe(1);
   });
 });

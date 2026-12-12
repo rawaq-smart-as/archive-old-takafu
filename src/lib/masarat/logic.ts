@@ -440,6 +440,43 @@ export function pdfProblem(file: { name: string; type: string; size: number }): 
   return null;
 }
 
+/** شاهد الأداء المرفوع: صورة أو PDF ضمن الحجم المسموح. */
+export function evidenceProblem(file: { name: string; type: string; size: number }): "type" | "size" | null {
+  const image = /^image\/(png|jpe?g|webp)$/.test(file.type) || /\.(png|jpe?g|webp)$/i.test(file.name);
+  if (!image && pdfProblem({ ...file, size: 0 }) === "type") return "type";
+  if (file.size > MAX_PDF_MB * 1024 * 1024) return "size";
+  return null;
+}
+
+/** عدد شواهد المنصة لمصدر واحد، من بيانات كل الطالبات مجتمعة دون أسماء أو مقارنة. */
+export function evidenceCount(
+  state: AppState,
+  source: { kind: "records" | "prepared" | "followed" | "archive" | "lessons" | "iepPlans"; tool?: string },
+): number {
+  const sessions = state.tools.records["sessions"] ?? [];
+  switch (source.kind) {
+    case "records":
+      return (state.tools.records[source.tool ?? ""] ?? []).length;
+    case "prepared":
+      return sessions.filter((record) => record.values["prep"] === "نعم").length;
+    case "followed":
+      return sessions.filter((record) => (record.values["follow"] ?? "").trim()).length;
+    case "archive":
+      return state.archive.length;
+    case "lessons":
+      return state.customLessons.length;
+    case "iepPlans":
+      return Object.values(state.caseFiles).reduce(
+        (sum, forms) =>
+          sum +
+          Object.entries(forms).filter(
+            ([formId, values]) => /^iep(-|$)/.test(formId) && Object.values(values).some((value) => value.trim()),
+          ).length,
+        0,
+      );
+  }
+}
+
 export function attachmentsOf(state: AppState, studentId: string, slot: string): Attachment[] {
   return state.attachments[studentId]?.[slot] ?? [];
 }
