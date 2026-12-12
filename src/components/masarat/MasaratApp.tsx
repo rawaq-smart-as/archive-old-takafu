@@ -1,5 +1,6 @@
 import { FolderInput } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import type { MouseEvent as ReactMouseEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -66,6 +67,11 @@ import { Smartboard } from "./Smartboard";
 
 const SELECT_CLASS =
   "h-11 min-w-0 rounded-lg border border-input bg-background px-3 text-base font-medium";
+
+/** يشغّل معالج النموذج دون إرسال فعلي؛ نوافذ العرض المقيّدة تمنع إرسال النماذج فيتعطل الزر. */
+function fireSubmit(event: ReactMouseEvent<HTMLButtonElement>) {
+  event.currentTarget.form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+}
 
 function Logo() {
   return (
@@ -154,7 +160,9 @@ function AddStudentDialog({
             </select>
           </div>
           <DialogFooter>
-            <Button type="submit">إضافة الطالبة</Button>
+            <Button type="button" onClick={fireSubmit}>
+              إضافة الطالبة
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -344,7 +352,9 @@ function AddLessonDialog({
             />
           </div>
           <DialogFooter>
-            <Button type="submit">إضافة الدرس</Button>
+            <Button type="button" onClick={fireSubmit}>
+              إضافة الدرس
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -357,7 +367,7 @@ export function MasaratApp({
   planner,
   iepReader,
 }: { standalone?: boolean; planner?: Planner; iepReader?: IepReader } = {}) {
-  const { state, update, saveFailed } = useMasarat();
+  const { state, update, saveProblem } = useMasarat();
   if (!state) {
     return (
       <div className="flex min-h-screen items-center justify-center text-lg text-muted-foreground">
@@ -367,13 +377,16 @@ export function MasaratApp({
   }
   return (
     <>
-      {saveFailed && (
+      {saveProblem && (
         <p
           role="alert"
           className="no-print bg-destructive px-4 py-2 text-center font-bold text-destructive-foreground"
         >
-          تعذّر حفظ التغييرات على هذا الجهاز، وستضيع عند إغلاق الصفحة. صدّري ما تحتاجينه (Word أو PDF) ثم
-          أفرغي مساحة في المتصفح.
+          {saveProblem === "blocked"
+            ? standalone
+              ? "هذه نافذة عرض لا تسمح بالحفظ، فكل ما تدخلينه هنا يضيع. نزّلي الملف وافتحيه من جهازكِ، أو استخدمي المنصة من رابطها."
+              : "هذا المتصفح يمنع الحفظ (تصفح خاص أو تخزين محجوب)، فكل ما تدخلينه يضيع عند إغلاق الصفحة. افتحي المنصة في نافذة عادية."
+            : "امتلأت مساحة الحفظ على هذا الجهاز، وستضيع التغييرات الجديدة عند إغلاق الصفحة. صدّري ما تحتاجينه (Word أو PDF) ثم أفرغي مساحة في المتصفح."}
         </p>
       )}
       <Workspace

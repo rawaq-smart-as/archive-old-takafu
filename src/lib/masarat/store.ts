@@ -30,10 +30,21 @@ function loadState(): AppState {
   }
 }
 
+/** هل يمنع المتصفح التخزين كلياً (نافذة عرض مقيّدة أو تصفح خاص)، لا أنه امتلأ فقط؟ */
+function storageBlocked(): boolean {
+  try {
+    localStorage.setItem(`${KEY}-probe`, "1");
+    localStorage.removeItem(`${KEY}-probe`);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 /** كل بيانات المنصة تُحفظ تلقائياً على هذا الجهاز. */
 export function useMasarat() {
   const [state, setState] = useState<AppState | null>(null);
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [saveProblem, setSaveProblem] = useState<"blocked" | "full" | null>(null);
 
   useEffect(() => {
     setState(loadState());
@@ -43,10 +54,10 @@ export function useMasarat() {
     if (!state) return;
     try {
       localStorage.setItem(KEY, JSON.stringify(state));
-      setSaveFailed(false);
+      setSaveProblem(null);
     } catch {
       // التخزين ممتلئ أو محجوب: تبقى البيانات في الجلسة الحالية، وتُنبَّه المعلمة
-      setSaveFailed(true);
+      setSaveProblem(storageBlocked() ? "blocked" : "full");
     }
   }, [state]);
 
@@ -54,5 +65,5 @@ export function useMasarat() {
     setState((s) => (s ? fn(s) : s));
   }, []);
 
-  return { state, update, saveFailed };
+  return { state, update, saveProblem };
 }
