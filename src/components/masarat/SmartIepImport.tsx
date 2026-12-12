@@ -1,15 +1,16 @@
-import { FileSearch, Save, Sparkles } from "lucide-react";
+import { FileSearch, FileText, Save, Sparkles } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { CASE_FORMS } from "@/lib/masarat/caseForms";
+import { loadFile } from "@/lib/masarat/files";
 import {
   MAX_PDF_MB,
   iepSuggestionValues,
   pdfProblem,
   redactStudentIdentifiers,
 } from "@/lib/masarat/logic";
-import type { IepReader, Student } from "@/lib/masarat/types";
+import type { Attachment, IepReader, Student } from "@/lib/masarat/types";
 
 const IEP = CASE_FORMS.find((form) => form.id === "iep");
 
@@ -65,10 +66,13 @@ async function extractPdfText(file: File): Promise<string> {
 
 export function SmartIepImport({
   student,
+  attached,
   reader,
   onApply,
 }: {
   student: Student;
+  /** ملفات PDF التي أرفقتها المعلمة لهذه الطالبة؛ يقرؤها الوكيل دون اختيارها مرة أخرى */
+  attached: Attachment[];
   reader: IepReader;
   onApply: (values: Record<string, string>) => void;
 }) {
@@ -127,6 +131,23 @@ export function SmartIepImport({
     }
   };
 
+  const readAttached = async (item: Attachment) => {
+    setError(null);
+    setMessage(null);
+    let blob: Blob | null;
+    try {
+      blob = await loadFile(item.id);
+    } catch (cause) {
+      console.error("IEP attached PDF not loaded", cause);
+      blob = null;
+    }
+    if (!blob) {
+      setError(`ملف «${item.name}» غير موجود على هذا الجهاز. اختاريه من زر «قراءة خطة PDF».`);
+      return;
+    }
+    await read(new File([blob], item.name, { type: "application/pdf" }));
+  };
+
   return (
     <div className="mb-4 rounded-2xl border-2 border-primary/25 bg-primary-soft p-4">
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
@@ -157,6 +178,29 @@ export function SmartIepImport({
           {busy === "pdf" ? "جارٍ قراءة PDF…" : busy === "ai" ? "جارٍ ترتيب الخطة…" : "قراءة خطة PDF"}
         </Button>
       </div>
+      {attached.length > 0 && (
+        <div className="mt-3 rounded-xl border bg-background p-3">
+          <p className="text-sm font-bold">ملفات PDF التي أرفقتِها لهذه الطالبة — اضغطي ليعبّئ الوكيل البرنامج منها:</p>
+          <ul className="mt-2 space-y-1.5">
+            {attached.map((item) => (
+              <li key={item.id}>
+                <Button
+                  variant="outline"
+                  className="h-auto w-full justify-start whitespace-normal py-2 text-start"
+                  disabled={busy !== null}
+                  aria-label={`تعبئة البرنامج من الملف المرفق ${item.name}`}
+                  onClick={() => void readAttached(item)}
+                >
+                  <FileText className="shrink-0 text-destructive" aria-hidden="true" />
+                  <span className="min-w-0 break-words">
+                    تعبئة البرنامج من «<bdi>{item.name}</bdi>»
+                  </span>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {error && <p role="alert" className="mt-3 text-sm font-bold text-destructive">{error}</p>}
       {message && <p role="status" className="mt-3 text-sm font-bold text-primary">{message}</p>}
       {suggested && (

@@ -220,7 +220,12 @@ export function CaseFile({
               </div>
               {form.id === "iep" && iepReader && (
                 <div className="mt-4">
-                  <SmartIepImport student={student} reader={iepReader} onApply={onApplyIep} />
+                  <SmartIepImport
+                    student={student}
+                    attached={[...(files["iep"] ?? []), ...(files["plans"] ?? [])]}
+                    reader={iepReader}
+                    onApply={onApplyIep}
+                  />
                 </div>
               )}
               <div className="mt-3">
