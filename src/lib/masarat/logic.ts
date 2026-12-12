@@ -1,6 +1,7 @@
 import { CASE_FORMS } from "./caseForms";
-import { GRADES, SUBJECTS } from "./types";
+import { GRADES, SESSION_MASTERED, SUBJECTS } from "./types";
 import type {
+  StudentLesson,
   AppState,
   ApprovalStatus,
   Grade,
@@ -578,23 +579,83 @@ export function parseStudentFile(raw: unknown): StudentFile | null {
       if (!isRecord(item)) continue;
       const { slot, name: fileName, data } = item;
       if (typeof slot !== "string" || typeof fileName !== "string" || typeof data !== "string") continue;
-      if (slot !== PLANS_SLOT && !formIds.has(slot)) continue;
+      if (slot !== PLANS_SLOT && slot !== STRATEGIC_SLOT && !/^lesson#\d+$/.test(slot) && !formIds.has(slot)) continue;
       files.push({ slot, name: fileName, data });
     }
   }
-  return { student: { name, grade }, caseFile, files };
+  const strings = (value: unknown): Record<string, string> => {
+    const clean: Record<string, string> = {};
+    if (isRecord(value)) {
+      for (const [key, item] of Object.entries(value)) {
+        if (typeof item === "string" && item.trim() !== "") clean[key] = item;
+      }
+    }
+    return clean;
+  };
+  const lessons: StudentLesson[] = [];
+  const rawLessons = raw["lessons"];
+  if (Array.isArray(rawLessons)) {
+    for (const item of rawLessons) {
+      // الدرس غير الصالح يبقى في مكانه فارغاً حتى لا يختل ترتيب مواضع الملفات lesson#n
+      const ok = isRecord(item) && typeof item["subject"] === "string" && typeof item["lesson"] === "string";
+      lessons.push({
+        subject: ok ? (item["subject"] as string) : "",
+        lesson: ok ? (item["lesson"] as string).trim() : "",
+        values: ok ? strings(item["values"]) : {},
+        days: ok && Array.isArray(item["days"]) ? item["days"].map(strings) : [],
+      });
+    }
+  }
+  return { student: { name, grade }, caseFile, files, lessons };
+}
+
+/** موضع ملفات «التدريس الاستراتيجي» في مرفقات الطالبة. */
+export const STRATEGIC_SLOT = "strategic";
+
+/** كلمات اسم الدرس بعد توحيد الكتابة: بلا تشكيل ولا «ال» ولا كلمات عامة مثل درس وحصة. */
+export function lessonWords(name: string): string[] {
+  return name
+    .replace(/[\u064B-\u0652\u0640]/g, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .replace(/[^\u0621-\u064A0-9]+/g, " ")
+    .split(" ")
+    .map((word) => word.replace(/^ال(?=.{2,})/, ""))
+    .filter((word) => word && !["درس", "حصه", "نص", "في", "علي", "من"].includes(word));
+}
+
+/** الدرس نفسه إذا احتوى أحد الاسمين كل كلمات الآخر (مثل «الحال» و«درس الحال — الحصة الأولى»). */
+export function sameLesson(a: string, b: string): boolean {
+  const x = lessonWords(a);
+  const y = lessonWords(b);
+  if (x.length === 0 || y.length === 0) return false;
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+  return short.every((word) => long.includes(word));
+}
+
+/** موضع ملفات درس داخل مرفقات الطالبة: لكل مهارة في خطة مادتها موضعها. */
+export function lessonSlot(planId: string, skill: string): string {
+  return `lesson:${planId}:${lessonWords(skill).join("-")}`;
+}
+
+export function isLessonSlot(slot: string): boolean {
+  return slot.startsWith("lesson:") || slot === STRATEGIC_SLOT;
 }
 
 /**
  * يضع الملف المستورد في ملف الطالبة صاحبة الاسم نفسه، أو ينشئ لها ملفاً جديداً.
  * القيم المستوردة تملأ حقولها فقط ولا تمسّ بقية حقول الطالبة ولا ملفات غيرها.
+ * الدروس: الدرس المسجل من قبل تُستكمل حقوله الفارغة فقط ولا يتغير تاريخه ولا يُكرَّر،
+ * والدرس الناقص يُضاف بأيامه. الملف المرفق من قبل بالاسم والحجم نفسيهما لا يُكرَّر.
  */
 export function applyStudentFile(
   state: AppState,
   file: StudentFile,
   newStudentId: string,
   attachments: { slot: string; attachment: Attachment }[],
-): { state: AppState; studentId: string; created: boolean } {
+  now = new Date().toISOString(),
+): { state: AppState; studentId: string; created: boolean; lessonsAdded: number; lessonsCompleted: number } {
   const existing = state.students.find((s) => s.name.trim() === file.student.name);
   const studentId = existing?.id ?? newStudentId;
   let next: AppState = existing
@@ -606,10 +667,63 @@ export function applyStudentFile(
     merged[formId] = { ...(current[formId] ?? {}), ...values };
   }
   next = { ...next, caseFiles: { ...next.caseFiles, [studentId]: merged }, activeStudentId: studentId };
-  for (const { slot, attachment } of attachments) {
-    next = addAttachment(next, studentId, slot, attachment);
+
+  let sessions = [...(next.tools.records["sessions"] ?? [])];
+  const slots = new Map<string, string>();
+  let lessonsAdded = 0;
+  let lessonsCompleted = 0;
+  (file.lessons ?? []).forEach((lesson, index) => {
+    const planId = iepPlanOfSubject(lesson.subject);
+    if (!planId || !lesson.lesson) return;
+    const matches = sessions.filter(
+      (record) =>
+        record.studentId === studentId &&
+        iepPlanOfSubject(record.values["subject"] ?? "") === planId &&
+        sameLesson(record.values["lesson"] ?? "", lesson.lesson),
+    );
+    slots.set(`lesson#${index}`, lessonSlot(planId, matches[0]?.values["lesson"] ?? lesson.lesson));
+    if (matches.length > 0) {
+      const ids = new Set(matches.map((record) => record.id));
+      let touched = false;
+      sessions = sessions.map((record) => {
+        if (!ids.has(record.id)) return record;
+        const values = { ...record.values };
+        for (const [key, value] of Object.entries(lesson.values)) {
+          if (!(values[key] ?? "").trim()) {
+            values[key] = value;
+            touched = true;
+          }
+        }
+        return { ...record, values };
+      });
+      if (touched) lessonsCompleted += 1;
+      return;
+    }
+    const days = lesson.days.length > 0 ? lesson.days : [{}];
+    days.forEach((day, d) => {
+      sessions.push({
+        id: `ses-${newStudentId}-${index}-${d}`,
+        studentId,
+        values: { subject: lesson.subject, lesson: lesson.lesson, ...lesson.values, ...day },
+        updatedAt: now,
+        history: [],
+      });
+    });
+    lessonsAdded += 1;
+  });
+  if ((file.lessons ?? []).length > 0) {
+    next = { ...next, tools: { ...next.tools, records: { ...next.tools.records, sessions } } };
   }
-  return { state: next, studentId, created: !existing };
+
+  for (const { slot, attachment } of attachments) {
+    const target = slots.get(slot) ?? slot;
+    if (/^lesson#/.test(target)) continue;
+    const already = attachmentsOf(next, studentId, target).some(
+      (item) => item.name === attachment.name && item.size === attachment.size,
+    );
+    if (!already) next = addAttachment(next, studentId, target, attachment);
+  }
+  return { state: next, studentId, created: !existing, lessonsAdded, lessonsCompleted };
 }
 
 function escapeRegExp(value: string): string {
@@ -819,6 +933,9 @@ function validIso(iso: string): boolean {
 export function achievementDate(values: Record<string, string>): { date: string; source: "report" | "prep" } | null {
   const done = values["done"] ?? "";
   const date = values["date"] ?? "";
+  // نتيجة التقييم في نموذج 13: ما لم تُتقَن (يستكمل، يعاد، غياب…) لا تُحتسب تحققاً ويوثَّق تاريخها في الملحوظات
+  const outcome = values["outcome"] ?? "";
+  if (outcome && outcome !== SESSION_MASTERED) return null;
   if (values["report"] === "نعم" && validIso(done)) return { date: done, source: "report" };
   if ((values["prep"] === "نعم" || values["report"] === "نعم") && validIso(date)) return { date, source: "prep" };
   return null;
@@ -1179,4 +1296,138 @@ export function markAttachmentRead(state: AppState, studentId: string, attachmen
     next[slot] = list.map((file) => (file.id === attachmentId ? { ...file, readAt: at } : file));
   }
   return { ...state, attachments: { ...state.attachments, [studentId]: next } };
+}
+
+export interface GoalLog {
+  /** حصص الهدف من الأقدم إلى الأحدث؛ documented تعني متحققة بتاريخ التحضير أو التقرير */
+  rows: { record: ToolRecord; date: string; documented: boolean }[];
+  done: number;
+  lastDone: string;
+}
+
+/** أرقام الأهداف المكتوبة في خانة «رقم الهدف قصير المدى» لحصة، بالأرقام العربية أو الهندية. */
+export function goalNumbers(text: string): number[] {
+  const latin = text.replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)));
+  return (latin.match(/\d+/g) ?? []).map(Number);
+}
+
+/** سجل متابعة هدف قصير المدى واحد في خطة مادة: الحصص التي كُتب فيها رقمه، وما تحقق منها وتاريخه. */
+export function goalLog(records: ToolRecord[], studentId: string, planId: string, goalNumber: number): GoalLog {
+  const documented = new Set(completedSessions(records, studentId, planId).map((record) => record.id));
+  const rows = records
+    .filter(
+      (record) =>
+        record.studentId === studentId &&
+        iepPlanOfSubject(record.values["subject"] ?? "") === planId &&
+        goalNumbers(record.values["goal"] ?? "").includes(goalNumber),
+    )
+    .map((record) => ({
+      record,
+      date: achievementDate(record.values)?.date ?? record.values["date"] ?? "",
+      documented: documented.has(record.id),
+    }))
+    .sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
+  const doneDates = rows.filter((row) => row.documented).map((row) => row.date);
+  return { rows, done: doneDates.length, lastDone: doneDates[doneDates.length - 1] ?? "" };
+}
+
+/** صف في «ملخص متابعة تدريس الأهداف» الرسمي: حصة واحدة بأعمدة النموذج. */
+export interface GoalSheetRow {
+  record: ToolRecord;
+  goal: string;
+  teachGoal: string;
+  skill: string;
+  strategy: string;
+  aids: string;
+  reinforce: string;
+  day: string;
+  period: string;
+  /** تاريخ التحقق: يُكتب للدرس الذي تحقق فقط */
+  verified: string;
+  percent: string;
+  continued: boolean;
+  makeup: boolean;
+  redo: boolean;
+  absent: boolean;
+  homework: string;
+  /** عدد حصص المهارة حتى تحققها؛ يُكتب في صف التحقق فقط */
+  count: number | null;
+  notes: string;
+}
+
+/** ملخص متابعة تدريس الأهداف لمادة واحدة، مشتق من الحصص. الحصص غير المتحققة يوثَّق يومها وتاريخها في الملحوظات كما ينص النموذج. */
+export function goalsSheet(records: ToolRecord[], studentId: string, planId: string): GoalSheetRow[] {
+  const mine = records
+    .filter((record) => record.studentId === studentId && iepPlanOfSubject(record.values["subject"] ?? "") === planId)
+    .map((record) => ({ record, date: achievementDate(record.values)?.date ?? record.values["date"] ?? "" }))
+    .sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
+  const perSkill = new Map<string, number>();
+  return mine.map(({ record, date }) => {
+    const v = record.values;
+    const skill = (v["lesson"] ?? "").replace(/\s+/g, " ").trim();
+    const soFar = (perSkill.get(skill) ?? 0) + 1;
+    perSkill.set(skill, soFar);
+    const outcome = v["outcome"] ?? "";
+    const verified = achievementDate(v)?.date ?? "";
+    const dated = !verified && validIso(date) ? `${dayName(date)} ${hijriDate(date)}` : "";
+    return {
+      record,
+      goal: v["goal"] ?? "",
+      teachGoal: v["teachGoal"] ?? "",
+      skill,
+      strategy: v["strategy"] ?? "",
+      aids: v["aids"] ?? "",
+      reinforce: v["reinforce"] ?? "",
+      day: validIso(date) ? dayName(date) : "",
+      period: (achievementDate(v)?.source === "report" ? v["donePeriod"] : v["period"]) || v["period"] || "",
+      verified,
+      percent: v["percent"] ?? "",
+      continued: outcome === "يستكمل بنفس الطريقة",
+      makeup: v["makeup"] === "نعم",
+      redo: outcome === "يعاد بطريقة أخرى",
+      absent: outcome === "غياب الطالبة",
+      homework: v["homework"] ?? "",
+      count: verified ? soFar : null,
+      notes: [dated, v["follow"] ?? "", v["notes"] ?? ""].map((part) => part.trim()).filter(Boolean).join(" — "),
+    };
+  });
+}
+
+/** صف في «ملخص متابعة التدريس الاستراتيجي»: حصة واحدة من أي مادة. */
+export interface StrategicRow {
+  record: ToolRecord;
+  day: string;
+  date: string;
+  subject: string;
+  topic: string;
+  strategy: string;
+  mastered: boolean;
+  notMastered: boolean;
+  continued: boolean;
+  redo: boolean;
+  notes: string;
+}
+
+export function strategicSheet(records: ToolRecord[], studentId: string): StrategicRow[] {
+  return records
+    .filter((record) => record.studentId === studentId)
+    .map((record) => {
+      const v = record.values;
+      const date = achievementDate(v)?.date ?? v["date"] ?? "";
+      const outcome = v["outcome"] ?? "";
+      return {
+        record,
+        day: validIso(date) ? dayName(date) : "",
+        date,
+        subject: v["subject"] ?? "",
+        topic: v["lesson"] ?? "",
+        strategy: v["strategy"] ?? "",
+        mastered: outcome ? outcome === SESSION_MASTERED : !!achievementDate(v),
+        notMastered: outcome === "لم تتقن",
+        continued: outcome === "يستكمل بنفس الطريقة",
+        redo: outcome === "يعاد بطريقة أخرى",
+        notes: [outcome === "غياب الطالبة" ? "غياب" : "", v["follow"] ?? "", v["notes"] ?? ""].map((part) => part.trim()).filter(Boolean).join(" — "),
+      };
+    })
+    .sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
 }

@@ -1,6 +1,18 @@
 import { DAY_PERIODS, IEP_GRID_ID, IEP_PLANS } from "@/lib/masarat/caseForms";
-import { achievementDate, dayName, followUpBySkill, hijriDate, sessionSchedule } from "@/lib/masarat/logic";
-import type { ToolRecord } from "@/lib/masarat/types";
+import { achievementDate, dayName, followUpBySkill, hijriDate, lessonSlot, sessionSchedule } from "@/lib/masarat/logic";
+import type { Attachment, ToolRecord } from "@/lib/masarat/types";
+
+import { Award, BookOpen, GraduationCap, ChartNoAxesColumn, MessageCircle, Presentation, Sparkles } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+
+import { Attachments } from "./Attachments";
+
+/** أيقونات الدرس: ما تفعله المعلمة بدرس اختارته من القائمة. */
+export type LessonAction = "teach" | "bloom" | "slides" | "certificate" | "progress" | "contact";
+
+/** بوابة عين الوطنية: دروس وزارة التعليم وكتب الطالبة الإلكترونية. */
+const IEN_URL = "https://ien.edu.sa";
 
 /** سجل متابعة الطالبة: حصص كل مهارة في خطة كل مادة، بتاريخ تنفيذها وشاهدها وملاحظة المتابعة. */
 export function CompletedLessons({
@@ -9,7 +21,17 @@ export function CompletedLessons({
   planId,
   caseFile,
   onFollow,
+  files,
+  onAttach,
+  onDetach,
+  onAction,
 }: {
+  /** أيقونات الدرس تظهر مع كل مهارة عند تمرير هذا المعالج */
+  onAction?: (action: LessonAction, planId: string, skill: string) => void;
+  /** مرفقات الطالبة لكل موضع؛ ملفات كل درس تُحفظ داخل درسه */
+  files?: Record<string, Attachment[]>;
+  onAttach?: (slot: string, attachment: Attachment) => void;
+  onDetach?: (slot: string, attachmentId: string) => void;
   records: ToolRecord[];
   studentId: string;
   /** خطة مادة واحدة؛ بدونها تُعرض المادتان كل واحدة في جدولها */
@@ -96,6 +118,49 @@ export function CompletedLessons({
                       );
                     })}
                   </ul>
+                  {onAction && (
+                    <div role="group" aria-label={`أيقونات درس ${skill.skill}`} className="flex flex-wrap gap-1.5">
+                      <Button size="sm" onClick={() => onAction("teach", plan.formId, skill.skill)}>
+                        <GraduationCap aria-hidden="true" />
+                        تدريس الهدف
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => onAction("bloom", plan.formId, skill.skill)}>
+                        <Sparkles aria-hidden="true" />
+                        تبسيط المهارة (بلوم)
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => onAction("slides", plan.formId, skill.skill)}>
+                        <Presentation aria-hidden="true" />
+                        عرض توضيحي
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => onAction("certificate", plan.formId, skill.skill)}>
+                        <Award aria-hidden="true" />
+                        تعزيز وشهادة
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => onAction("progress", plan.formId, skill.skill)}>
+                        <ChartNoAxesColumn aria-hidden="true" />
+                        تقرير التقدم
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => onAction("contact", plan.formId, skill.skill)}>
+                        <MessageCircle aria-hidden="true" />
+                        تواصل
+                      </Button>
+                      <Button size="sm" variant="outline" asChild>
+                        <a href={IEN_URL} target="_blank" rel="noreferrer">
+                          <BookOpen aria-hidden="true" />
+                          عين والكتاب الإلكتروني
+                        </a>
+                      </Button>
+                    </div>
+                  )}
+                  {files && onAttach && onDetach && (
+                    <Attachments
+                      label={`ملفات درس «${skill.skill}»`}
+                      hint="ملف التحضير (نموذج 13) وتقرير التنفيذ وشواهد هذا الدرس."
+                      items={files[lessonSlot(plan.formId, skill.skill)] ?? []}
+                      onAdd={(a) => onAttach(lessonSlot(plan.formId, skill.skill), a)}
+                      onRemove={(id) => onDetach(lessonSlot(plan.formId, skill.skill), id)}
+                    />
+                  )}
                 </li>
               ))}
             </ul>

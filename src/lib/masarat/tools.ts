@@ -3,6 +3,8 @@
  * القوائم المبدئية (ملفات العمل، قوالب المحاضر، الاختبارات، عبارات الاستبيان) صياغة المنصة
  * وقابلة للتعديل، وليست نصوصاً رسمية.
  */
+import { SESSION_OUTCOMES } from "./types";
+
 export const BLOOM_LEVELS = ["التذكر", "الفهم", "التطبيق", "التحليل", "التقويم", "الإبداع"];
 const SUBJECT_NAMES = ["لغتي الخالدة", "الرياضيات"];
 const GRADE_NAMES = ["أول متوسط", "ثاني متوسط", "ثالث متوسط"];
@@ -240,6 +242,18 @@ export const RECORD_TOOLS: RecordTool[] = [
       { id: "date", label: "تاريخ التنفيذ", kind: "date" },
       { id: "period", label: "الحصة", kind: "select", options: ["1", "2", "3", "4", "5", "6", "7"] },
       { id: "goal", label: "رقم الهدف قصير المدى", kind: "text" },
+      { id: "teachGoal", label: "رقم الهدف التدريسي", kind: "text" },
+      { id: "style", label: "أسلوب التدريس", kind: "select", options: ["مباشر", "غير مباشر"] },
+      { id: "strategy", label: "الاستراتيجية", kind: "text" },
+      { id: "warmup", label: "التهيئة", kind: "textarea" },
+      { id: "procedure", label: "إجراءات التدريس", kind: "textarea" },
+      { id: "assess", label: "التقييم (أسئلته)", kind: "textarea" },
+      { id: "homework", label: "الواجب المنزلي", kind: "text" },
+      { id: "aids", label: "الوسائل المستخدمة", kind: "text" },
+      { id: "reinforce", label: "التعزيز", kind: "select", options: ["الرمزي", "الاجتماعي", "أخرى"] },
+      { id: "outcome", label: "نتيجة التقييم", kind: "select", options: SESSION_OUTCOMES },
+      { id: "percent", label: "نسبة التحقق", kind: "text" },
+      { id: "makeup", label: "حصة تعويضية", kind: "select", options: ["نعم", "لا"] },
       { id: "prep", label: "لها تحضير (نموذج 13 إجراءات التدريس)", kind: "select", options: ["نعم", "لا"] },
       { id: "report", label: "لها تقرير تنفيذ", kind: "select", options: ["نعم", "لا"] },
       { id: "done", label: "تاريخ الإنجاز من تقرير التنفيذ", kind: "date" },

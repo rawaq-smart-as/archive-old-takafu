@@ -506,3 +506,57 @@
 .report-screen table {
   font-size: 0.9rem;
 }
+
+/* أوراق المتابعة الرسمية (ملخص الأهداف، المسرد الاستراتيجي، نموذج 13): جدول بحدود على الشاشة وفي الطباعة */
+table.report-sheet th,
+table.report-sheet td {
+  border: 1px solid var(--border);
+  padding: 0.35rem 0.45rem;
+  vertical-align: top;
+  text-align: right;
+  white-space: pre-line;
+}
+table.report-sheet th {
+  background-color: var(--secondary);
+  font-weight: 700;
+}
+.report table.report-sheet th,
+.report table.report-sheet td {
+  border-color: var(--foreground);
+  white-space: pre-line;
+}
+
+/* شهادة التميّز: إطار مزدوج وعنوان كبير، للشاشة والطباعة */
+.report .certificate {
+  margin: 0.5rem auto;
+  max-width: 24cm;
+  border: 6px double var(--primary);
+  border-radius: 1rem;
+  padding: 1.5rem 2rem;
+  text-align: center;
+  font-size: 1.15rem;
+  line-height: 2;
+}
+.report .certificate-title {
+  font-size: 2.4rem;
+  font-weight: 800;
+  color: var(--primary);
+}
+.report .certificate-name {
+  font-size: 1.9rem;
+  font-weight: 800;
+  border-bottom: 2px dashed var(--primary);
+  display: inline-block;
+  padding: 0 2rem;
+}
+.report .certificate-school {
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+.report .certificate-signs {
+  margin-top: 1.5rem;
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 1rem;
+}

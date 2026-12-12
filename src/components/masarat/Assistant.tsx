@@ -22,7 +22,26 @@ import type { AppState, Assistant, AssistantTurn, Student } from "@/lib/masarat/
 
 import { Section } from "./parts";
 
+/** طلب جاهز يصل من أيقونات الدرس في ملف الطالبة: يفتح المساعدة على المادة والمهارة ويضع الطلب في خانة الكتابة. */
+export interface AiStarter {
+  planId: string;
+  skill: string;
+  kind: "bloom" | "slides" | "teach";
+}
+
+const STARTER_ASK: Record<AiStarter["kind"], (subject: string, skill: string) => string> = {
+  bloom: (subject, skill) =>
+    `بسّطي مهارة «${skill}» في ${subject} للطالبة، واربطيها بمواقف من واقعها اليومي، ورتّبي الشرح على هرم بلوم بشكل مبسط: نشاط قصير واحد لكل مستوى (أتذكّر، أفهم، أطبّق، أحلّل، أقوّم، أبتكر) يبدأ من الأسهل.`,
+  teach: (subject, skill) =>
+    `حضّري تحضيراً متكاملاً مبسطاً لتدريس «${skill}» في ${subject} في حصة واحدة، بهذه العناوين بالترتيب: التمهيد، الشرح المبسط، القاعدة في جملة واحدة، لعبة تفاعلية، استراتيجيات التدريس النشطة المستخدمة، التقويم، الإغلاق، الواجب المنزلي، ثم ورقة عمل قصيرة متدرجة مبنية على ما دُرّس للطالبة في هذه المهارة مع مفتاح الإجابة.`,
+  slides: (subject, skill) =>
+    `صمّمي عرضاً توضيحياً (بوربوينت) لدرس «${skill}» في ${subject} من 8 شرائح على الأكثر. لكل شريحة: العنوان، نص قصير جداً، وصف الصورة المقترحة، تفاعل أو سؤال للطالبة، وعبارة تعزيز صوتية تقولها المعلمة.`,
+};
+
 const QUICK: { label: string; ask: (subject: string, skill: string) => string }[] = [
+  { label: "تدريس الهدف (تحضير متكامل)", ask: STARTER_ASK.teach },
+  { label: "بسّطي واربطي بالواقع (بلوم)", ask: STARTER_ASK.bloom },
+  { label: "شرائح عرض توضيحي", ask: STARTER_ASK.slides },
   {
     label: "حضّري درساً",
     ask: (subject, skill) =>
@@ -65,16 +84,19 @@ export function AiAssistant({
   update,
   student,
   assistant,
+  starter,
 }: {
   state: AppState;
   update: (fn: (s: AppState) => AppState) => void;
   student: Student;
   assistant: Assistant | undefined;
+  starter?: AiStarter | undefined;
 }) {
   const [turns, setTurns] = useState<AssistantTurn[]>([]);
-  const [draft, setDraft] = useState("");
-  const [planId, setPlanId] = useState(IEP_PLANS[0]?.formId ?? "iep");
-  const [skill, setSkill] = useState("");
+  const starterPlan = IEP_PLANS.find((item) => item.formId === starter?.planId);
+  const [draft, setDraft] = useState(starter && starterPlan ? STARTER_ASK[starter.kind](starterPlan.label, starter.skill) : "");
+  const [planId, setPlanId] = useState(starterPlan?.formId ?? IEP_PLANS[0]?.formId ?? "iep");
+  const [skill, setSkill] = useState(starter?.skill ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [savedIds, setSavedIds] = useState<number[]>([]);

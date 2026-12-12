@@ -1,14 +1,20 @@
-import { ArrowRightLeft, ClipboardList, Clock, CloudUpload, DoorOpen, FolderOpen, MessageCircle, Pencil, Plus, Printer } from "lucide-react";
+import { ArrowRightLeft, BadgeCheck, Eye, ClipboardList, Clock, CloudUpload, DoorOpen, FolderOpen, MessageCircle, Pencil, Plus, Printer } from "lucide-react";
+
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { CASE_FORMS, IEP_PLANS, isIepForm } from "@/lib/masarat/caseForms";
-import { followUpBySkill, tableKey } from "@/lib/masarat/logic";
+import { STRATEGIC_SLOT, followUpBySkill, goalLog, isLessonSlot, goalNumbers, goalsSheet, hijriDate, strategicSheet, tableKey } from "@/lib/masarat/logic";
 import type { SectionId } from "@/lib/masarat/tools";
 import type { Attachment, Student, ToolRecord } from "@/lib/masarat/types";
 
 import { Attachments } from "./Attachments";
 import { Timetable } from "./CaseFile";
+import type { AiStarter } from "./Assistant";
 import { CompletedLessons } from "./CompletedLessons";
+import type { LessonAction } from "./CompletedLessons";
+import { DailyForm, FollowSheetReport, GOALS_SHEET_NOTE, GoalsSheetTable, StrategicTable } from "./FollowSheets";
+import type { FollowSheet } from "./FollowSheets";
 import { Preview } from "./IepWizard";
 import { Section } from "./parts";
 
@@ -16,14 +22,78 @@ type Values = Record<string, string>;
 
 const GOAL_TONES = ["blue", "green", "violet", "amber", "rose", "teal"] as const;
 
-/** أهداف الخطة قصيرة المدى: كل هدف قائمة ملوّنة تفتح على أهدافه التدريسية وتاريخيه وأزراره. */
-function GoalsBoard({ values, onView, onEdit }: { values: Values; onView: (view: SectionId) => void; onEdit: () => void }) {
-  const goals = Array.from({ length: 12 }, (_, row) => ({
+interface GoalRow {
+  number: number;
+  short: string;
+  teach: string;
+  start: string;
+  end: string;
+}
+
+function planGoals(values: Values): GoalRow[] {
+  return Array.from({ length: 12 }, (_, row) => ({
+    number: row + 1,
     short: (values[tableKey("goals", row, 0)] ?? "").trim(),
     teach: (values[tableKey("goals", row, 1)] ?? "").trim(),
     start: (values[tableKey("goals", row, 2)] ?? "").trim(),
     end: (values[tableKey("goals", row, 3)] ?? "").trim(),
   })).filter((goal) => goal.short || goal.teach);
+}
+
+/** سجل متابعة هدف واحد: صفوفه من «ملخص متابعة تدريس الأهداف» بأعمدة النموذج نفسها. */
+function GoalLogTable({ sessions, studentId, planId, number }: { sessions: ToolRecord[]; studentId: string; planId: string; number: number }) {
+  const rows = goalsSheet(sessions, studentId, planId).filter((row) => goalNumbers(row.goal).includes(number));
+  if (rows.length === 0) {
+    return (
+      <p className="rounded-lg border bg-background px-3 py-2 text-sm text-muted-foreground">
+        لا حصص مربوطة بهذا الهدف بعد. عند تسجيل الحصة اكتبي رقم الهدف ({number}) في خانة «رقم الهدف قصير المدى» ليظهر هنا.
+      </p>
+    );
+  }
+  return (
+    <div className="overflow-x-auto">
+      <div className="min-w-[60rem]">
+        <GoalsSheetTable rows={rows} label={`جدول سجل متابعة الهدف ${number}`} />
+      </div>
+    </div>
+  );
+}
+
+/** أزرار الطباعة و Word لورقة متابعة. */
+function SheetButtons({ sheet, onSheet }: { sheet: FollowSheet; onSheet: (sheet: FollowSheet, mode: "pdf" | "word") => void }) {
+  return (
+    <span className="flex flex-wrap gap-1.5">
+      <Button size="sm" variant="outline" onClick={() => onSheet(sheet, "pdf")}>
+        <Printer aria-hidden="true" />
+        طباعة
+      </Button>
+      <Button size="sm" variant="outline" onClick={() => onSheet(sheet, "word")}>
+        Word
+      </Button>
+    </span>
+  );
+}
+
+/** أهداف الخطة قصيرة المدى: كل هدف قائمة ملوّنة تفتح على أهدافه التدريسية وسجل متابعته وأزراره. */
+function GoalsBoard({
+  values,
+  sessions,
+  studentId,
+  planId,
+  onView,
+  onEdit,
+  onAi,
+}: {
+  values: Values;
+  sessions: ToolRecord[];
+  studentId: string;
+  planId: string;
+  onView: (view: SectionId) => void;
+  onEdit: () => void;
+  onAi: (starter: AiStarter) => void;
+}) {
+  const [logOpen, setLogOpen] = useState<number | null>(null);
+  const goals = planGoals(values);
   const long = (values["longGoal"] ?? "").trim();
   if (goals.length === 0 && !long) {
     return <p className="text-sm text-muted-foreground">لم تُكتب أهداف هذه الخطة بعد. اضغطي «تعديل» لإضافتها.</p>;
@@ -38,15 +108,29 @@ function GoalsBoard({ values, onView, onEdit }: { values: Values; onView: (view:
       )}
       {goals.map((goal, i) => {
         const steps = goal.teach.split("\n").map((line) => line.trim()).filter(Boolean);
+        const log = goalLog(sessions, studentId, planId, goal.number);
+        const open = logOpen === goal.number;
         return (
           <Section
-            key={i}
+            key={goal.number}
             sub
             icon="🎯"
             tone={GOAL_TONES[i % GOAL_TONES.length] ?? "blue"}
-            title={`${i + 1}. ${goal.short || "هدف بلا صياغة قصيرة"}`}
+            title={`${goal.number}. ${goal.short || "هدف بلا صياغة قصيرة"}`}
             defaultOpen={false}
-            {...(steps.length ? { badge: `${steps.length} تدريسي` } : {})}
+            badge={log.done > 0 ? `منجز ✓ ${log.lastDone}` : log.rows.length > 0 ? "قيد المتابعة" : `${steps.length} تدريسي`}
+            action={
+              <Button
+                size="sm"
+                variant={log.done > 0 ? "default" : "outline"}
+                aria-expanded={open}
+                aria-label={`سجل متابعة الهدف ${goal.number}`}
+                onClick={() => setLogOpen(open ? null : goal.number)}
+              >
+                {log.done > 0 ? <BadgeCheck aria-hidden="true" /> : <ClipboardList aria-hidden="true" />}
+                سجل
+              </Button>
+            }
           >
             {steps.length === 0 ? (
               <p className="text-sm text-muted-foreground">لا أهداف تدريسية مكتوبة لهذا الهدف.</p>
@@ -66,9 +150,12 @@ function GoalsBoard({ values, onView, onEdit }: { values: Values; onView: (view:
               </p>
             )}
             <div className="mt-3 flex flex-wrap gap-1.5">
-              <Button size="sm" variant="outline" onClick={() => onView("assistant")}>
+              <Button size="sm" onClick={() => onAi({ planId, skill: goal.short || steps[0] || `الهدف ${goal.number}`, kind: "teach" })}>
                 <MessageCircle aria-hidden="true" />
-                تحضير بالمساعدة الذكية
+                تدريس الهدف
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => onAi({ planId, skill: goal.short || steps[0] || `الهدف ${goal.number}`, kind: "bloom" })}>
+                تبسيط (بلوم)
               </Button>
               <Button size="sm" variant="outline" onClick={() => onView("sessions")}>
                 <Plus aria-hidden="true" />
@@ -82,6 +169,15 @@ function GoalsBoard({ values, onView, onEdit }: { values: Values; onView: (view:
           </Section>
         );
       })}
+      {logOpen !== null && (
+        <div role="region" aria-label={`سجل متابعة الهدف ${logOpen}`} className="rounded-xl border-2 border-primary/30 bg-card p-3">
+          <p className="mb-2 flex items-center gap-2 font-bold">
+            <ClipboardList aria-hidden="true" className="size-4" />
+            سجل متابعة الهدف {logOpen}
+          </p>
+          <GoalLogTable sessions={sessions} studentId={studentId} planId={planId} number={logOpen} />
+        </div>
+      )}
     </div>
   );
 }
@@ -97,7 +193,11 @@ export function StudentFile({
   onExport,
   onEdit,
   onView,
+  onSheet,
+  onAi,
 }: {
+  /** فتح المساعدة الذكية على درس بعينه (تبسيط ببلوم أو عرض توضيحي) */
+  onAi: (starter: AiStarter) => void;
   student: Student;
   caseFile: Record<string, Values>;
   /** مرفقات الطالبة لكل موضع */
@@ -109,8 +209,25 @@ export function StudentFile({
   onExport: (mode: "pdf" | "word") => void;
   onEdit: (formId: string) => void;
   onView: (view: SectionId) => void;
+  /** طباعة أو Word لورقة متابعة واحدة (ملخص الأهداف، المسرد الاستراتيجي، نموذج 13) */
+  onSheet: (sheet: FollowSheet, mode: "pdf" | "word") => void;
 }) {
-  const others = Object.entries(files).filter(([slot, list]) => !isIepForm(slot) && list.length > 0);
+  const [doneOpen, setDoneOpen] = useState(false);
+  const [certificate, setCertificate] = useState<{ planId: string; skill: string } | null>(null);
+  const lessonAction = (action: LessonAction, planId: string, skill: string) => {
+    if (action === "teach" || action === "bloom" || action === "slides") onAi({ planId, skill, kind: action });
+    else if (action === "certificate") {
+      setCertificate({ planId, skill });
+      document.getElementById("student-file-top")?.scrollIntoView({ block: "start" });
+    }
+    else if (action === "contact") onView("contact");
+    else {
+      setDoneOpen(true);
+      document.getElementById("student-file-top")?.scrollIntoView({ block: "start" });
+    }
+  };
+  const strategic = strategicSheet(sessions, student.id);
+  const others = Object.entries(files).filter(([slot, list]) => !isIepForm(slot) && !isLessonSlot(slot) && list.length > 0);
   const slotLabel = (slot: string) => {
     const form = CASE_FORMS.find((item) => item.id === slot);
     return form ? `نموذج (${form.number}): ${form.title}` : "ملف الخطط";
@@ -129,6 +246,10 @@ export function StudentFile({
             <Button variant="outline" onClick={() => onExport("word")}>
               الملف Word
             </Button>
+            <Button variant="outline" aria-expanded={doneOpen} onClick={() => setDoneOpen((open) => !open)}>
+              <Eye aria-hidden="true" />
+              {doneOpen ? "إغلاق المعاينة" : "معاينة ما تم"}
+            </Button>
             <Button variant="outline" onClick={() => onView("storage")}>
               <CloudUpload aria-hidden="true" />
               حفظ نسخة
@@ -136,6 +257,39 @@ export function StudentFile({
           </span>
         }
       >
+        <span id="student-file-top" />
+        {certificate && (
+          <div role="region" aria-label="شهادة التعزيز" className="mb-4 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-bold">شهادة تعزيز — «{certificate.skill}»</p>
+              <span className="flex flex-wrap gap-1.5">
+                <SheetButtons sheet={{ kind: "certificate", ...certificate }} onSheet={onSheet} />
+                <Button size="sm" variant="outline" onClick={() => onView("reinforce")}>
+                  سجل التعزيز
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setCertificate(null)}>
+                  إغلاق
+                </Button>
+              </span>
+            </div>
+            <div className="overflow-x-auto rounded-xl border bg-white p-3">
+              <FollowSheetReport screen student={student} sessions={sessions} sheet={{ kind: "certificate", ...certificate }} />
+            </div>
+          </div>
+        )}
+        {doneOpen && (
+          <div role="region" aria-label="معاينة ما تم إنجازه" className="mb-4 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-bold">معاينة ما تم إنجازه — جدول وتقرير</p>
+              <SheetButtons sheet={{ kind: "done" }} onSheet={onSheet} />
+            </div>
+            <div className="overflow-x-auto rounded-xl border bg-white p-3">
+              <div className="min-w-[64rem]">
+                <FollowSheetReport screen student={student} sessions={sessions} caseFile={caseFile} sheet={{ kind: "done" }} />
+              </div>
+            </div>
+          </div>
+        )}
         <p className="text-sm leading-relaxed text-muted-foreground">
           ملف مستقل لهذه الطالبة وحدها: خطة كل مادة بكل محتواها، وملفاتها المرفقة، وجدولها، وسجل متابعتها.
         </p>
@@ -168,6 +322,7 @@ export function StudentFile({
         if (!form) return null;
         const planFiles = files[plan.formId] ?? [];
         const skills = followUpBySkill(sessions, student.id, plan.formId);
+        const sheetRows = goalsSheet(sessions, student.id, plan.formId);
         return (
           <Section
             key={plan.formId}
@@ -190,7 +345,76 @@ export function StudentFile({
                 />
               </Section>
               <Section sub icon="🎯" title={`أهداف خطة ${plan.label}`}>
-                <GoalsBoard values={caseFile[plan.formId] ?? {}} onView={onView} onEdit={() => onEdit(plan.formId)} />
+                <GoalsBoard
+                  values={caseFile[plan.formId] ?? {}}
+                  sessions={sessions}
+                  studentId={student.id}
+                  planId={plan.formId}
+                  onView={onView}
+                  onEdit={() => onEdit(plan.formId)}
+                  onAi={onAi}
+                />
+              </Section>
+              <Section
+                sub
+                icon="📝"
+                tone="teal"
+                defaultOpen={false}
+                title={`ملخص متابعة تدريس الأهداف — ${plan.label}`}
+                badge={`${sheetRows.length} حصة`}
+                action={<SheetButtons sheet={{ kind: "goals", planId: plan.formId }} onSheet={onSheet} />}
+              >
+                {sheetRows.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">لا حصص مسجلة لهذه المادة بعد. كل حصة تسجّلينها تُضاف هنا صفاً تلقائياً.</p>
+                ) : (
+                  <>
+                    <div className="overflow-x-auto">
+                      <div className="min-w-[64rem]">
+                        <GoalsSheetTable rows={sheetRows} label={`ملخص متابعة تدريس الأهداف — ${plan.label}`} />
+                      </div>
+                    </div>
+                    <p className="mt-2 text-sm text-muted-foreground">{GOALS_SHEET_NOTE}</p>
+                  </>
+                )}
+              </Section>
+              <Section
+                sub
+                icon="🗒️"
+                tone="amber"
+                defaultOpen={false}
+                title={`نموذج (13) إجراءات التدريس اليومي — ${plan.label}`}
+                badge={`${sheetRows.length} حصة`}
+                action={
+                  <Button size="sm" variant="outline" onClick={() => onView("sessions")}>
+                    <Plus aria-hidden="true" />
+                    إضافة
+                  </Button>
+                }
+              >
+                {sheetRows.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">لا حصص مسجلة لهذه المادة بعد.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {sheetRows.map((row, i) => (
+                      <Section
+                        key={row.record.id}
+                        sub
+                        icon="📄"
+                        tone={GOAL_TONES[i % GOAL_TONES.length] ?? "blue"}
+                        defaultOpen={false}
+                        title={`${row.skill || "حصة بلا عنوان"}${row.day ? ` — ${row.day}` : ""}${row.record.values["date"] ? ` ${hijriDate(row.record.values["date"])}` : ""}`}
+                        action={<SheetButtons sheet={{ kind: "daily", recordId: row.record.id }} onSheet={onSheet} />}
+                      >
+                        <div className="overflow-x-auto">
+                          <div className="min-w-[34rem]">
+                            <DailyForm record={row.record} />
+                          </div>
+                        </div>
+                        <p className="mt-2 text-sm text-muted-foreground">لتعبئة الفقرات الفارغة أو تعديلها افتحي الحصة من قسم «الحصص» واضغطي «تعديل».</p>
+                      </Section>
+                    ))}
+                  </div>
+                )}
               </Section>
               <Section
                 sub
@@ -218,12 +442,40 @@ export function StudentFile({
                   </Button>
                 }
               >
-                <CompletedLessons records={sessions} studentId={student.id} planId={plan.formId} caseFile={caseFile} />
+                <CompletedLessons records={sessions} studentId={student.id} planId={plan.formId} caseFile={caseFile} files={files} onAttach={onAttach} onDetach={onDetach} onAction={lessonAction} />
               </Section>
             </div>
           </Section>
         );
       })}
+
+      <Section
+        icon="🧭"
+        tone="violet"
+        defaultOpen={false}
+        title={`ملخص متابعة التدريس الاستراتيجي — ${student.name}`}
+        badge={`${strategic.length} حصة`}
+        action={<SheetButtons sheet={{ kind: "strategic" }} onSheet={onSheet} />}
+      >
+        <div className="mb-3">
+          <Attachments
+            label="ملفات التدريس الاستراتيجي"
+            hint="تقارير حصص التدريس الاستراتيجي وشواهدها."
+            items={files[STRATEGIC_SLOT] ?? []}
+            onAdd={(a) => onAttach(STRATEGIC_SLOT, a)}
+            onRemove={(id) => onDetach(STRATEGIC_SLOT, id)}
+          />
+        </div>
+        {strategic.length === 0 ? (
+          <p className="text-sm text-muted-foreground">لا حصص مسجلة لهذه الطالبة بعد.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <div className="min-w-[48rem]">
+              <StrategicTable rows={strategic} label="ملخص متابعة التدريس الاستراتيجي" />
+            </div>
+          </div>
+        )}
+      </Section>
 
       {others.length > 0 && (
         <Section icon="📎" title={`بقية ملفات ${student.name}`} badge={`${others.reduce((sum, [, list]) => sum + list.length, 0)} ملف`}>

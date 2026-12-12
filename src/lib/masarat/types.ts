@@ -145,6 +145,15 @@ export interface StudentFile {
   caseFile: Record<string, Record<string, string>>;
   /** slot: معرّف النموذج أو plans؛ data: محتوى PDF بترميز base64 */
   files: { slot: string; name: string; data: string }[];
+  /** دروس منفذة: القيم المشتركة للدرس وأيام تنفيذه؛ ملفاتها في files بالموضع lesson#<ترتيب الدرس> */
+  lessons?: StudentLesson[];
+}
+
+export interface StudentLesson {
+  subject: string;
+  lesson: string;
+  values: Record<string, string>;
+  days: Record<string, string>[];
 }
 
 export type PlanResult = { ok: true; plan: InterventionPlan } | { ok: false; error: string };
@@ -279,3 +288,7 @@ export interface CloudApi {
   save: (state: AppState, onProgress: (done: number, total: number) => void) => Promise<{ error: string | null; missing: number }>;
   restore: (onProgress: (done: number, total: number) => void) => Promise<RestoredCopy | { error: string }>;
 }
+
+/** نتائج التقييم كما في نموذج (13) إجراءات التدريس اليومي. */
+export const SESSION_MASTERED = "أتقنت";
+export const SESSION_OUTCOMES = [SESSION_MASTERED, "لم تتقن", "يستكمل بنفس الطريقة", "يعاد بطريقة أخرى", "تعديل الهدف التدريسي", "غياب الطالبة"];

@@ -57,6 +57,7 @@ import { loadFile } from "@/lib/masarat/files";
 import { cn } from "@/lib/utils";
 
 import { AiAssistant } from "./Assistant";
+import type { AiStarter } from "./Assistant";
 import { Attachments } from "./Attachments";
 import { QuizGame } from "./Games";
 import { SectionIcon } from "./icons";
@@ -1454,7 +1455,10 @@ export function ToolView({
   onView,
   onOpenForm,
   onPrintPerformance,
+  aiStarter,
 }: {
+  /** طلب جاهز من أيقونات الدرس يفتح المساعدة عليه */
+  aiStarter?: AiStarter | undefined;
   view: SectionId;
   state: AppState;
   update: Update;
@@ -1502,7 +1506,7 @@ export function ToolView({
   if (view === "assistant")
     return (
       <>
-        <AiAssistant key={`ai-${student.id}`} state={state} update={update} student={student} assistant={assistant} />
+        <AiAssistant key={`ai-${student.id}-${aiStarter ? `${aiStarter.kind}-${aiStarter.planId}-${aiStarter.skill}` : ""}`} state={state} update={update} student={student} assistant={assistant} starter={aiStarter} />
         <AssistantTool state={state} />
       </>
     );

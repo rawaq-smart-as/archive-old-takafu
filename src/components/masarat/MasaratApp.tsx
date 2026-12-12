@@ -68,6 +68,9 @@ import { OrderGameCard, QuizGame } from "./Games";
 import { CaseFile, CaseReport } from "./CaseFile";
 import { IEP_PLANS } from "@/lib/masarat/caseForms";
 import { StudentPlans } from "./StudentPlans";
+import type { AiStarter } from "./Assistant";
+import { FollowSheetReport } from "./FollowSheets";
+import type { FollowSheet } from "./FollowSheets";
 import { StudentFile } from "./StudentFile";
 import { InterventionPlanCard, PlanReport } from "./InterventionPlan";
 import { IepWizard } from "./IepWizard";
@@ -254,9 +257,13 @@ function ImportStudentButton({
           skipped += 1;
         }
       }
+      const lessonCount = (file.lessons ?? []).length;
       onImport(
         (state) => applyStudentFile(state, file, `s-${stamp}`, attachments).state,
         `تم استيراد ملف ${file.student.name}: افتحي ملف الحالة وملف الخطط لمراجعته.` +
+          (lessonCount > 0
+            ? ` فيه ${lessonCount} درساً: الناقص منها أُضيف بتاريخه، والمسجل من قبل بقي بتاريخه واستُكملت حقوله الفارغة، وملفات كل درس داخل درسه في «ملف الطالبة».`
+            : "") +
           (skipped > 0
             ? " تعذّر حفظ ملف PDF المرفق على هذا المتصفح؛ أرفقيه من زر «إرفاق PDF»."
             : ""),
@@ -496,6 +503,7 @@ function Workspace({
   const [iepStep, setIepStep] = useState<string | null>(null);
   const [zoom, setZoom] = useState(100);
   const [board, setBoard] = useState(false);
+  const [aiStarter, setAiStarter] = useState<AiStarter | undefined>(undefined);
   const [notice, setNotice] = useState<string | null>(null);
   const [pdfSource, setPdfSource] = useState<File | null>(null);
   // طلب تصدير: قائمة فارغة تعني تقرير الطالبة، وغيرها نماذج ملف الحالة، و plan خطة التدخل
@@ -505,6 +513,7 @@ function Workspace({
     name: string;
     planId?: string;
     performance?: EvidenceImages;
+    sheet?: FollowSheet;
   } | null>(null);
 
   useEffect(() => {
@@ -852,6 +861,7 @@ function Workspace({
               update={update}
               student={student}
               assistant={assistant}
+              aiStarter={aiStarter}
               cloud={cloud}
               onView={onView}
               onOpenForm={(formId) => {
@@ -879,6 +889,18 @@ function Workspace({
                 onView("iep");
               }}
               onView={onView}
+              onAi={(starter) => {
+                setAiStarter(starter);
+                onView("assistant");
+              }}
+              onSheet={(sheet, mode) =>
+                setJob({
+                  formIds: [],
+                  mode,
+                  name: `${sheet.kind === "certificate" ? "شهادة" : sheet.kind === "done" ? "تقرير-ما-تم-إنجازه" : sheet.kind === "goals" ? "ملخص-متابعة-تدريس-الأهداف" : sheet.kind === "strategic" ? "ملخص-التدريس-الاستراتيجي" : "نموذج-13-إجراءات-التدريس"}-${student.name}`,
+                  sheet,
+                })
+              }
             />
           )}
 
@@ -1142,7 +1164,7 @@ function Workspace({
                     </Button>
                   </div>
                   <ArchiveLog entries={entries} />
-                  <CompletedLessons records={state.tools.records["sessions"] ?? []} studentId={student.id} caseFile={caseData} onFollow={(id, text) => update((s) => setToolValue(s, "sessions", id, "follow", text, new Date().toISOString()))} />
+                  <CompletedLessons records={state.tools.records["sessions"] ?? []} studentId={student.id} caseFile={caseData} files={state.attachments[student.id] ?? {}} onAttach={(slot, a) => update((s) => addAttachment(s, student.id, slot, a))} onDetach={(slot, id) => update((s) => removeAttachment(s, student.id, slot, id))} onFollow={(id, text) => update((s) => setToolValue(s, "sessions", id, "follow", text, new Date().toISOString()))} />
                   <p className="text-center text-sm text-muted-foreground">
                     تُحفظ كل البيانات تلقائياً على هذا الجهاز. ملفات Word و CSV و PDF تخص الطالبة
                     المختارة فقط.
@@ -1156,7 +1178,9 @@ function Workspace({
           <Smartboard lesson={lesson} examples={examples} onClose={() => setBoard(false)} />
         )}
       </div>
-      {job?.performance ? (
+      {job?.sheet ? (
+        <FollowSheetReport student={student} sessions={state.tools.records["sessions"] ?? []} sheet={job.sheet} caseFile={caseData} />
+      ) : job?.performance ? (
         <PerformanceReport state={state} images={job.performance} />
       ) : jobPlan ? (
         <PlanReport student={student} entry={jobPlan} />

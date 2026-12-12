@@ -4,6 +4,12 @@ import { lessonsFor } from "@/lib/masarat/lessons";
 import { CASE_FORMS, IEP_PLANS, IEP_STEPS } from "@/lib/masarat/caseForms";
 import {
   fieldsProgress,
+  goalLog,
+  lessonSlot,
+  sameLesson,
+  goalsSheet,
+  strategicSheet,
+  goalNumbers,
   markAttachmentRead,
   fillCaseValues,
   keptCaseValues,
@@ -587,5 +593,108 @@ describe("ملفات قرأها الوكيل", () => {
     expect(list).toHaveLength(2);
     expect(list.find((f) => f.id === "f1")?.readAt).toBe("2026-12-13T00:00:00Z");
     expect(list.find((f) => f.id === "f2")?.readAt).toBeUndefined();
+  });
+});
+
+describe("سجل متابعة الهدف", () => {
+  it("يقرأ أرقام الأهداف بالأرقام العربية والهندية", () => {
+    expect(goalNumbers("١، 3 و12")).toEqual([1, 3, 12]);
+    expect(goalNumbers("")).toEqual([]);
+  });
+
+  it("يجمع حصص الهدف في مادته وحدها ويحسب المتحقق وآخر تاريخ", () => {
+    const rec = (id: string, values: Record<string, string>) => ({ id, studentId: "s1", values, updatedAt: "t", history: [] });
+    const records = [
+      rec("a", { subject: "لغتي الخالدة", lesson: "المثنى", goal: "1", date: "2026-10-29", prep: "نعم" }),
+      rec("b", { subject: "لغتي الخالدة", lesson: "المثنى 2", goal: "١، ٢", date: "2026-11-05", prep: "نعم" }),
+      rec("c", { subject: "الرياضيات", lesson: "المقارنة", goal: "1", date: "2026-11-11", prep: "نعم" }),
+      { ...rec("d", { subject: "لغتي الخالدة", lesson: "المثنى", goal: "1", date: "2026-11-01", prep: "نعم" }), studentId: "s2" },
+    ];
+    const log = goalLog(records, "s1", "iep", 1);
+    expect(log.rows.map((row) => row.record.id)).toEqual(["a", "b"]);
+    expect(log.done).toBe(2);
+    expect(log.lastDone).toBe("2026-11-05");
+    expect(goalLog(records, "s1", "iep", 3).rows).toEqual([]);
+  });
+});
+
+describe("ملخص متابعة تدريس الأهداف والتدريس الاستراتيجي", () => {
+  const rec = (id: string, values: Record<string, string>) => ({ id, studentId: "s1", values, updatedAt: "t", history: [] });
+  const records = [
+    rec("a", { subject: "لغتي الخالدة", lesson: "المثنى", goal: "1", date: "2026-11-02", prep: "نعم", outcome: "يستكمل بنفس الطريقة", strategy: "النمذجة" }),
+    rec("b", { subject: "لغتي الخالدة", lesson: "المثنى", goal: "1", date: "2026-11-04", prep: "نعم", outcome: "أتقنت", percent: "90%" }),
+    rec("c", { subject: "الرياضيات", lesson: "المقارنة", date: "2026-11-03", prep: "نعم" }),
+    rec("d", { subject: "لغتي الخالدة", lesson: "الجمع", date: "2026-11-09", prep: "نعم", outcome: "غياب الطالبة" }),
+  ];
+
+  it("تاريخ التحقق للدرس المتحقق فقط، وغيره يوثَّق يومه وتاريخه في الملحوظات", () => {
+    const rows = goalsSheet(records, "s1", "iep");
+    expect(rows.map((row) => row.record.id)).toEqual(["a", "b", "d"]);
+    expect(rows[0]).toMatchObject({ verified: "", continued: true, count: null, strategy: "النمذجة" });
+    expect(rows[0]?.notes).toContain("الاثنين");
+    expect(rows[1]).toMatchObject({ verified: "2026-11-04", count: 2, percent: "90%", notes: "" });
+    expect(rows[2]).toMatchObject({ verified: "", absent: true });
+  });
+
+  it("الحصة بلا نتيجة تقييم ولها تحضير تبقى متحققة بتاريخ التحضير", () => {
+    expect(goalsSheet(records, "s1", "iep-math")[0]).toMatchObject({ verified: "2026-11-03", count: 1 });
+  });
+
+  it("المسرد الاستراتيجي يجمع حصص كل المواد بترتيب التاريخ", () => {
+    const rows = strategicSheet(records, "s1");
+    expect(rows.map((row) => row.record.id)).toEqual(["a", "c", "b", "d"]);
+    expect(rows[0]).toMatchObject({ mastered: false, continued: true });
+    expect(rows[1]).toMatchObject({ mastered: true, subject: "الرياضيات" });
+    expect(rows[3]?.notes).toBe("غياب");
+  });
+});
+
+describe("استيراد دروس الطالبة وملفاتها", () => {
+  const base = () => {
+    const file = parseStudentFile({
+      format: "masarat-student-file",
+      version: 1,
+      student: { name: "ريم", grade: "أول متوسط" },
+      lessons: [
+        { subject: "لغتي الخالدة", lesson: "المثنى", values: { strategy: "النمذجة", goal: "2" }, days: [{ date: "2026-10-28", period: "5", prep: "نعم" }] },
+        { subject: "الرياضيات", lesson: "طرح الأعداد", values: { strategy: "تحليل المهمة" }, days: [{ date: "2026-11-16", prep: "نعم" }, { date: "2026-11-17", prep: "نعم" }] },
+      ],
+      files: [{ slot: "lesson#0", name: "تحضير المثنى.pdf", data: "AA==" }],
+    });
+    if (!file) throw new Error("ملف غير صالح");
+    return file;
+  };
+  const att = (id: string) => ({ slot: "lesson#0", attachment: { id, name: "تحضير المثنى.pdf", size: 1, addedAt: "t" } });
+
+  it("يطابق اسم الدرس مهما اختلفت صياغته", () => {
+    expect(sameLesson("درس المثنى (اليوم الأول)", "المثنى")).toBe(true);
+    expect(sameLesson("المذكر والمؤنث", "المثنى")).toBe(false);
+  });
+
+  it("يضيف الدرس الناقص بأيامه، ولا يكرر المسجل ولا يغيّر تاريخه بل يكمل حقوله الفارغة", () => {
+    const start = defaultState();
+    const state = {
+      ...start,
+      students: [{ id: "s1", name: "ريم", grade: "أول متوسط" as const }],
+      tools: {
+        ...start.tools,
+        records: {
+          ...start.tools.records,
+          sessions: [{ id: "old", studentId: "s1", values: { subject: "لغتي الخالدة", lesson: "درس المثنى", date: "2026-10-29", goal: "1" }, updatedAt: "t", history: [] }],
+        },
+      },
+    };
+    const first = applyStudentFile(state, base(), "n1", [att("f1")], "now");
+    const sessions = first.state.tools.records["sessions"] ?? [];
+    expect(sessions).toHaveLength(3);
+    expect(sessions[0]?.values).toMatchObject({ date: "2026-10-29", goal: "1", strategy: "النمذجة" });
+    expect(first.lessonsAdded).toBe(1);
+    expect(first.lessonsCompleted).toBe(1);
+    expect(first.state.attachments["s1"]?.[lessonSlot("iep", "درس المثنى")]).toHaveLength(1);
+
+    const again = applyStudentFile(first.state, base(), "n2", [att("f2")], "now");
+    expect(again.state.tools.records["sessions"]).toHaveLength(3);
+    expect(again.state.attachments["s1"]?.[lessonSlot("iep", "المثنى")]).toHaveLength(1);
+    expect(again.lessonsAdded).toBe(0);
   });
 });
