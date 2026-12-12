@@ -34,3 +34,4 @@ use the editor.
 - App data lives in one localStorage object managed by `src/lib/masarat/store.ts`, read after mount only. Why: the owner asked for on-device storage, and reading it during render breaks hydration.
 - PDF export is `window.print()` of the `#masarat-report` element styled in `src/styles.css`; Word export reuses the same element. Why: browser PDF libraries break Arabic letter shaping.
 - Archive entries are snapshots; never rewrite them from lesson or student edits.
+- Standalone HTML is packaged by `scripts/build-standalone.mjs` from the same Masarat components and styles, with inline JS/CSS; inspect its temporary output before copying to public/downloads. Why: both delivery formats must share the same behaviour without runtime network dependencies.

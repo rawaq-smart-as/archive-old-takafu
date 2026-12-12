@@ -207,7 +207,7 @@ function AddLessonDialog({
   );
 }
 
-export function MasaratApp() {
+export function MasaratApp({ standalone = false }: { standalone?: boolean } = {}) {
   const { state, update } = useMasarat();
   if (!state) {
     return (
@@ -216,15 +216,17 @@ export function MasaratApp() {
       </div>
     );
   }
-  return <Workspace state={state} update={update} />;
+  return <Workspace state={state} update={update} standalone={standalone} />;
 }
 
 function Workspace({
   state,
   update,
+  standalone,
 }: {
   state: AppState;
   update: (fn: (s: AppState) => AppState) => void;
+  standalone: boolean;
 }) {
   const [preview, setPreview] = useState(false);
   const [zoom, setZoom] = useState(100);
@@ -353,6 +355,13 @@ function Workspace({
               <Button size="sm" variant="secondary" onClick={() => setBoard(true)}>
                 🖥️ السبورة الذكية
               </Button>
+              {!standalone && (
+                <Button size="sm" variant="outline" asChild>
+                  <a href="/downloads/masarat.html" download="مسارات-التكافؤ.html">
+                    تنزيل المنصة HTML
+                  </a>
+                </Button>
+              )}
               <div className="flex items-center gap-1" role="group" aria-label="تصدير ملف الطالبة">
                 <Button size="sm" variant="outline" onClick={exportWord}>
                   Word
