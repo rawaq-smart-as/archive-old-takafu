@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- Platform logic (scores, index, archiving, diacritics, CSV) is pure code in `src/lib/masarat/logic.ts` with tests in `src/test/masarat-logic.test.ts`; components only call it. Why: these are the owner's rules and must stay testable.
+- App data lives in one localStorage object managed by `src/lib/masarat/store.ts`, read after mount only. Why: the owner asked for on-device storage, and reading it during render breaks hydration.
+- PDF export is `window.print()` of the `#masarat-report` element styled in `src/styles.css`; Word export reuses the same element. Why: browser PDF libraries break Arabic letter shaping.
+- Archive entries are snapshots; never rewrite them from lesson or student edits.

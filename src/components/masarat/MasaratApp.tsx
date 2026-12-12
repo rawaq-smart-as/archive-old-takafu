@@ -1,0 +1,626 @@
+import { useEffect, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { csvBlob, deliverFile, wordBlob } from "@/lib/masarat/browser";
+import { buildCustomLesson, lessonsFor } from "@/lib/masarat/lessons";
+import {
+  archiveLesson,
+  dayName,
+  emptyRecord,
+  hijriDate,
+  lessonGames,
+  recordKey,
+  toCsv,
+  todayIso,
+} from "@/lib/masarat/logic";
+import { useMasarat } from "@/lib/masarat/store";
+import { GRADES, SUBJECTS } from "@/lib/masarat/types";
+import type { AppState, Grade, Lesson, LessonRecord, SubjectId } from "@/lib/masarat/types";
+import { cn } from "@/lib/utils";
+
+import { OrderGameCard, QuizGame } from "./Games";
+import { ArView, Lab3D } from "./Lab";
+import { ExplainCard, LinksGrid, ReadingCard, SpeechExamples, StrategyBloom } from "./LessonContent";
+import { AgentCard, ArchiveLog, IndexCard, MeasureCards, Report, WritingNotes } from "./Progress";
+import { Smartboard } from "./Smartboard";
+
+const SELECT_CLASS =
+  "h-11 min-w-0 rounded-lg border border-input bg-background px-3 text-base font-medium";
+
+function Logo() {
+  return (
+    <svg viewBox="0 0 64 64" className="size-10 shrink-0 text-primary" aria-hidden="true">
+      <rect width="64" height="64" rx="14" fill="currentColor" />
+      <path
+        d="M14 46c10 0 12-28 22-28M14 32c12 0 14-6 22-6M14 20c8 0 12 14 22 14"
+        fill="none"
+        className="stroke-primary-foreground"
+        strokeWidth="4"
+        strokeLinecap="round"
+      />
+      <circle cx="46" cy="26" r="7" className="fill-gold" />
+    </svg>
+  );
+}
+
+function AddStudentDialog({ onAdd }: { onAdd: (name: string, grade: Grade) => void }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [grade, setGrade] = useState<Grade>("أول متوسط");
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="outline" className="h-11">
+          + طالبة
+        </Button>
+      </DialogTrigger>
+      <DialogContent dir="rtl">
+        <DialogHeader className="text-start sm:text-start">
+          <DialogTitle>إضافة طالبة جديدة</DialogTitle>
+          <DialogDescription>يُنشأ لها ملف مستقل خاص بها.</DialogDescription>
+        </DialogHeader>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!name.trim()) return;
+            onAdd(name.trim(), grade);
+            setName("");
+            setOpen(false);
+          }}
+        >
+          <div className="space-y-2">
+            <Label htmlFor="new-student-name">اسم الطالبة</Label>
+            <Input
+              id="new-student-name"
+              value={name}
+              required
+              onChange={(e) => setName(e.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="new-student-grade">الصف الدراسي</Label>
+            <select
+              id="new-student-grade"
+              className={cn(SELECT_CLASS, "w-full")}
+              value={grade}
+              onChange={(e) => setGrade(e.target.value as Grade)}
+            >
+              {GRADES.map((g) => (
+                <option key={g}>{g}</option>
+              ))}
+            </select>
+          </div>
+          <DialogFooter>
+            <Button type="submit">إضافة الطالبة</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+interface NewLesson {
+  title: string;
+  skill: string;
+  explanation: string;
+  reading: string;
+  examples: string[];
+}
+
+function AddLessonDialog({
+  subject,
+  studentName,
+  onAdd,
+}: {
+  subject: SubjectId;
+  studentName: string;
+  onAdd: (lesson: NewLesson) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState("");
+  const [skill, setSkill] = useState("");
+  const [explanation, setExplanation] = useState("");
+  const [reading, setReading] = useState("");
+  const [examples, setExamples] = useState("");
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="outline">+ درس</Button>
+      </DialogTrigger>
+      <DialogContent dir="rtl" className="max-h-[90vh] overflow-y-auto">
+        <DialogHeader className="text-start sm:text-start">
+          <DialogTitle>درس جسر جديد في {SUBJECTS[subject].name}</DialogTitle>
+          <DialogDescription>
+            يُضاف لمسار {studentName} فقط، بحسب خطتها التربوية الفردية.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!title.trim() || !skill.trim()) return;
+            onAdd({
+              title: title.trim(),
+              skill: skill.trim(),
+              explanation: explanation.trim() || `نتعلّم في هذا الدرس مهارة: ${skill.trim()}.`,
+              reading: reading.trim() || title.trim(),
+              examples: examples
+                .split("\n")
+                .map((x) => x.trim())
+                .filter((x) => x.length > 0),
+            });
+            setTitle("");
+            setSkill("");
+            setExplanation("");
+            setReading("");
+            setExamples("");
+            setOpen(false);
+          }}
+        >
+          <div className="space-y-1">
+            <Label htmlFor="lesson-title">عنوان الدرس</Label>
+            <Input id="lesson-title" value={title} required onChange={(e) => setTitle(e.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="lesson-skill">المهارة المستهدفة (IEP)</Label>
+            <Input id="lesson-skill" value={skill} required onChange={(e) => setSkill(e.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="lesson-explanation">شرح مبسّط</Label>
+            <Textarea
+              id="lesson-explanation"
+              value={explanation}
+              onChange={(e) => setExplanation(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="lesson-reading">نص القراءة أو المسألة</Label>
+            <Textarea id="lesson-reading" value={reading} onChange={(e) => setReading(e.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="lesson-examples">أمثلة ناطقة (مثال في كل سطر)</Label>
+            <Textarea
+              id="lesson-examples"
+              value={examples}
+              onChange={(e) => setExamples(e.target.value)}
+            />
+          </div>
+          <DialogFooter>
+            <Button type="submit">إضافة الدرس</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function MasaratApp() {
+  const { state, update } = useMasarat();
+  if (!state) {
+    return (
+      <div className="flex min-h-screen items-center justify-center text-lg text-muted-foreground">
+        جارٍ تحميل المنصة…
+      </div>
+    );
+  }
+  return <Workspace state={state} update={update} />;
+}
+
+function Workspace({
+  state,
+  update,
+}: {
+  state: AppState;
+  update: (fn: (s: AppState) => AppState) => void;
+}) {
+  const [preview, setPreview] = useState(false);
+  const [zoom, setZoom] = useState(100);
+  const [board, setBoard] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    document.documentElement.style.fontSize = `${zoom}%`;
+    return () => {
+      document.documentElement.style.fontSize = "";
+    };
+  }, [zoom]);
+
+  const student = state.students.find((s) => s.id === state.activeStudentId) ?? state.students[0];
+  const lessons = student ? lessonsFor(state.customLessons, student.id) : [];
+  const lesson = lessons.find((l) => l.id === state.activeLessonId) ?? lessons[0];
+
+  if (!student || !lesson) {
+    return <div className="p-8 text-center">لا توجد بيانات. أعيدي تحميل الصفحة.</div>;
+  }
+
+  const key = recordKey(student.id, lesson.id);
+  const record = state.records[key] ?? emptyRecord(todayIso());
+  const entries = state.archive.filter((e) => e.studentId === student.id);
+  const examples = record.examples ?? lesson.examples;
+  const games = lessonGames({ ...lesson, examples });
+  const subjectLessons = lessons.filter((l) => l.subject === lesson.subject);
+  const isArchived = (l: Lesson) => state.records[recordKey(student.id, l.id)]?.archived === true;
+
+  const setRecord = (patch: Partial<LessonRecord>) => {
+    update((s) => {
+      const current = s.records[key] ?? emptyRecord(todayIso());
+      if (current.archived) return s;
+      return { ...s, records: { ...s.records, [key]: { ...current, ...patch } } };
+    });
+  };
+
+  const openLesson = (id: string) => {
+    setNotice(null);
+    update((s) => ({ ...s, activeLessonId: id }));
+  };
+
+  const openSubject = (subject: SubjectId) => {
+    const list = lessons.filter((l) => l.subject === subject);
+    const target = list.find((l) => !isArchived(l)) ?? list[0];
+    if (target) openLesson(target.id);
+  };
+
+  const archive = () => {
+    const result = archiveLesson(state, student, lesson, lessons, new Date().toISOString());
+    if (!result.ok) {
+      setNotice(
+        result.reason === "archived"
+          ? "هذا الدرس مؤرشف من قبل ولا يُعدَّل."
+          : "أكملي القياس القبلي والبعدي (نطقاً وكتابةً) قبل الأرشفة.",
+      );
+      return;
+    }
+    update(() => result.state);
+    setNotice(
+      result.nextLessonId
+        ? `تمت أرشفة «${lesson.title}» والانتقال إلى الدرس التالي.`
+        : `تمت أرشفة «${lesson.title}». أتمّت الطالبة كل دروس مسارها، ويمكن إضافة درس جديد.`,
+    );
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const fileName = `مسارات-التكافؤ-${student.name}`;
+  const exportCsv = () => void deliverFile(csvBlob(toCsv(entries)), `${fileName}.csv`);
+  const exportWord = () => {
+    const report = document.getElementById("masarat-report");
+    if (report) void deliverFile(wordBlob(fileName, report.innerHTML), `${fileName}.doc`);
+  };
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+    } else {
+      document.documentElement.requestFullscreen().catch(() => {
+        setNotice("تعذّر تكبير الشاشة هنا. افتحي المنصة في نافذة مستقلة ثم أعيدي المحاولة.");
+      });
+    }
+  };
+
+  return (
+    <div className="min-h-screen overflow-x-clip">
+      <div className="no-print">
+        <header className="z-30 border-b bg-card/95 backdrop-blur sm:sticky sm:top-0">
+          <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-6">
+            <div className="flex min-w-0 items-center gap-2">
+              <Logo />
+              <span className="truncate font-display text-lg font-extrabold">مسارات التكافؤ</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                size="sm"
+                variant={preview ? "default" : "outline"}
+                aria-pressed={preview}
+                onClick={() => setPreview((p) => !p)}
+              >
+                👁️ معاينة
+              </Button>
+              <div className="flex items-center rounded-md border" role="group" aria-label="حجم العرض">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label="تصغير"
+                  onClick={() => setZoom((z) => Math.max(80, z - 10))}
+                >
+                  أ-
+                </Button>
+                <Button size="sm" variant="ghost" aria-label="الحجم الأصلي" onClick={() => setZoom(100)}>
+                  {zoom}%
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label="تكبير"
+                  onClick={() => setZoom((z) => Math.min(170, z + 10))}
+                >
+                  أ+
+                </Button>
+              </div>
+              <Button size="sm" variant="outline" onClick={toggleFullscreen}>
+                ⛶ تكبير الشاشة
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => setBoard(true)}>
+                🖥️ السبورة الذكية
+              </Button>
+              <div className="flex items-center gap-1" role="group" aria-label="تصدير ملف الطالبة">
+                <Button size="sm" variant="outline" onClick={exportWord}>
+                  Word
+                </Button>
+                <Button size="sm" variant="outline" onClick={exportCsv}>
+                  CSV
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => window.print()}>
+                  PDF
+                </Button>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-6xl space-y-4 px-3 py-4 sm:px-6 sm:py-6">
+          {!preview && (
+            <section className="bg-hero rounded-3xl p-5 text-primary-foreground shadow-soft sm:p-8">
+              <p className="text-sm font-medium opacity-90">متوسطة فاطمة بنت الخطاب</p>
+              <h1 className="mt-1 text-3xl font-extrabold leading-snug sm:text-4xl">
+                مسارات التكافؤ — برنامج يسير التعليمي
+              </h1>
+              <p className="mt-2 max-w-2xl leading-relaxed opacity-95">
+                لكل طالبة مسارها وسجلها الخاص، نقيس تقدمها عن نفسها خطوة بعد خطوة.
+              </p>
+              <ul className="mt-4 flex flex-wrap gap-2 text-sm">
+                {[
+                  "مصممة المبادرة: المعلمة / عذاء الحارثي",
+                  "الوكيلة التعليمية: أ. مريم القحطاني",
+                  "مديرة المدرسة: أ. أمنة الرشيدي",
+                ].map((line) => (
+                  <li key={line} className="rounded-full bg-primary-foreground/15 px-3 py-1.5">
+                    {line}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {preview ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-accent px-4 py-3 text-accent-foreground">
+              <p className="font-bold">
+                وضع المعاينة — {student.name} · {student.grade}
+              </p>
+              <Button size="sm" onClick={() => setPreview(false)}>
+                الخروج من المعاينة
+              </Button>
+            </div>
+          ) : (
+            <section className="rounded-2xl border bg-card p-4 shadow-soft">
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] sm:items-end">
+                <div className="grid gap-1">
+                  <Label htmlFor="student-select">الطالبة</Label>
+                  <select
+                    id="student-select"
+                    className={SELECT_CLASS}
+                    value={student.id}
+                    onChange={(e) => {
+                      setNotice(null);
+                      update((s) => ({ ...s, activeStudentId: e.target.value }));
+                    }}
+                  >
+                    {state.students.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid gap-1">
+                  <Label htmlFor="grade-select">الصف الدراسي</Label>
+                  <select
+                    id="grade-select"
+                    className={SELECT_CLASS}
+                    value={student.grade}
+                    onChange={(e) =>
+                      update((s) => ({
+                        ...s,
+                        students: s.students.map((x) =>
+                          x.id === student.id ? { ...x, grade: e.target.value as Grade } : x,
+                        ),
+                      }))
+                    }
+                  >
+                    {GRADES.map((g) => (
+                      <option key={g}>{g}</option>
+                    ))}
+                  </select>
+                </div>
+                <AddStudentDialog
+                  onAdd={(name, grade) => {
+                    const id = `s-${Date.now().toString(36)}`;
+                    update((s) => ({
+                      ...s,
+                      students: [...s.students, { id, name, grade }],
+                      activeStudentId: id,
+                      activeLessonId: "ar-1",
+                    }));
+                  }}
+                />
+              </div>
+              <p className="mt-2 text-sm text-muted-foreground">
+                ملف مستقل لكل طالبة، بلا مقارنة أو ترتيب بين الطالبات.
+              </p>
+            </section>
+          )}
+
+          <section className="rounded-2xl border bg-card p-4 shadow-soft">
+            <div className="grid grid-cols-2 gap-3">
+              {(Object.keys(SUBJECTS) as SubjectId[]).map((id) => {
+                const active = lesson.subject === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => openSubject(id)}
+                    className={cn(
+                      "flex min-w-0 flex-col items-center gap-1 rounded-2xl border-2 p-3 text-center transition-colors sm:flex-row sm:justify-center sm:gap-3 sm:p-4",
+                      id === "arabic" ? "bg-primary-soft" : "bg-math-soft",
+                      active
+                        ? id === "arabic"
+                          ? "border-primary"
+                          : "border-math"
+                        : "border-transparent opacity-80 hover:opacity-100",
+                    )}
+                  >
+                    <span className="subject-icon text-4xl" aria-hidden="true">
+                      {SUBJECTS[id].icon}
+                    </span>
+                    <span className="font-display text-lg font-extrabold sm:text-xl">
+                      {SUBJECTS[id].name}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {subjectLessons.map((l, i) => (
+                <Button
+                  key={l.id}
+                  variant={l.id === lesson.id ? "default" : "outline"}
+                  aria-pressed={l.id === lesson.id}
+                  className="h-auto min-h-9 whitespace-normal py-1.5 text-start"
+                  onClick={() => openLesson(l.id)}
+                >
+                  {isArchived(l) ? "✅" : `${i + 1}.`} {l.title}
+                </Button>
+              ))}
+              {!preview && (
+                <AddLessonDialog
+                  subject={lesson.subject}
+                  studentName={student.name}
+                  onAdd={(input) => {
+                    const id = `c-${Date.now().toString(36)}`;
+                    update((s) => ({
+                      ...s,
+                      customLessons: [
+                        ...s.customLessons,
+                        buildCustomLesson({
+                          ...input,
+                          id,
+                          ownerId: student.id,
+                          subject: lesson.subject,
+                        }),
+                      ],
+                      activeLessonId: id,
+                    }));
+                  }}
+                />
+              )}
+            </div>
+          </section>
+
+          {notice && (
+            <p role="status" className="rounded-2xl bg-accent px-4 py-3 font-bold text-accent-foreground">
+              {notice}
+            </p>
+          )}
+
+          <section className="rounded-2xl border bg-card p-4 shadow-soft sm:p-5">
+            <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-muted-foreground">
+                  {SUBJECTS[lesson.subject].name} · درس جسر
+                </p>
+                <h2 className="text-2xl font-extrabold leading-snug">{lesson.title}</h2>
+                <p className="mt-1 leading-relaxed">
+                  <span className="font-bold">المهارة المستهدفة (IEP): </span>
+                  {lesson.skill}
+                </p>
+              </div>
+              <div className="grid gap-1">
+                <Label htmlFor="lesson-date">اليوم والتاريخ</Label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-lg bg-accent px-3 py-2 font-bold text-accent-foreground">
+                    {dayName(record.date)}
+                  </span>
+                  <input
+                    id="lesson-date"
+                    type="date"
+                    value={record.date}
+                    disabled={record.archived || preview}
+                    onChange={(e) => {
+                      if (e.target.value) setRecord({ date: e.target.value });
+                    }}
+                    className={SELECT_CLASS}
+                  />
+                </div>
+                <p className="text-sm text-muted-foreground">{hijriDate(record.date)}</p>
+              </div>
+            </div>
+            {record.archived && (
+              <p className="mt-3 rounded-xl bg-muted px-3 py-2 text-sm font-medium">
+                🔒 هذا الدرس مؤرشف باسم {student.name}، وبياناته محفوظة كما هي ولا تُعدَّل.
+              </p>
+            )}
+          </section>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <ReadingCard lesson={lesson} />
+            <ExplainCard lesson={lesson} />
+          </div>
+          <LinksGrid lesson={lesson} />
+          <StrategyBloom lesson={lesson} />
+          <SpeechExamples
+            examples={examples}
+            editable={!record.archived && !preview}
+            onChange={(next) => setRecord({ examples: next })}
+          />
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Lab3D lesson={lesson} />
+            <ArView key={lesson.id} lesson={lesson} />
+          </div>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <QuizGame key={`quiz-${lesson.id}`} quiz={games.quiz} />
+            <OrderGameCard
+              key={`order-${lesson.id}-${games.order?.items.join("|") ?? ""}`}
+              game={games.order}
+            />
+          </div>
+          <AgentCard lesson={lesson} record={record} />
+          {!preview && <MeasureCards record={record} onChange={setRecord} />}
+          <WritingNotes record={record} teacher={!preview} onChange={setRecord} />
+          {!preview && (
+            <>
+              <IndexCard record={record} entries={entries} />
+              <div className="flex flex-col items-stretch gap-2 sm:items-center">
+                <Button
+                  size="lg"
+                  className="h-auto min-h-14 whitespace-normal py-3 text-lg font-bold"
+                  disabled={record.archived}
+                  onClick={archive}
+                >
+                  📦 أرشفة الإنجاز والانتقال للتالي
+                </Button>
+              </div>
+              <ArchiveLog entries={entries} />
+              <p className="text-center text-sm text-muted-foreground">
+                تُحفظ كل البيانات تلقائياً على هذا الجهاز. ملفات Word و CSV و PDF تخص الطالبة
+                المختارة فقط.
+              </p>
+            </>
+          )}
+        </main>
+        {board && <Smartboard lesson={lesson} examples={examples} onClose={() => setBoard(false)} />}
+      </div>
+      <Report student={student} entries={entries} />
+    </div>
+  );
+}

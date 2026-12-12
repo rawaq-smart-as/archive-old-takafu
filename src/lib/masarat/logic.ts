@@ -1,0 +1,321 @@
+import { SUBJECTS } from "./types";
+import type {
+  AppState,
+  ArchiveEntry,
+  Lesson,
+  LessonRecord,
+  OrderGame,
+  QuizQuestion,
+  Score,
+  Student,
+} from "./types";
+
+/** خط الأساس المرجعي لمؤشر تكافؤ الفرص */
+export const BASELINE = 70;
+
+function isMark(ch: string): boolean {
+  const c = ch.charCodeAt(0);
+  return (c >= 0x064b && c <= 0x0652) || c === 0x0670;
+}
+
+/** يُبقي التشكيل على آخر حرف فقط من كل كلمة لتقليل التشتت البصري. */
+export function keepFinalDiacritics(text: string): string {
+  return text.replace(/[\u0621-\u0652\u0670\u0671]+/g, (word) => {
+    let last = -1;
+    for (let i = word.length - 1; i >= 0; i--) {
+      if (!isMark(word.charAt(i))) {
+        last = i;
+        break;
+      }
+    }
+    if (last < 0) return word;
+    let out = "";
+    for (let i = 0; i < word.length; i++) {
+      const ch = word.charAt(i);
+      if (!isMark(ch)) {
+        out += ch;
+        continue;
+      }
+      // تنوين الفتح يُكتب قبل الألف الأخيرة
+      const beforeFinalAlif = ch === "\u064b" && i === last - 1 && word.charAt(last) === "ا";
+      if (i > last || beforeFinalAlif) out += ch;
+    }
+    return out;
+  });
+}
+
+export function scoreAverage(score: Score): number | null {
+  const values = [score.oral, score.written].filter((v): v is number => v !== null);
+  if (values.length === 0) return null;
+  return Math.round(values.reduce((a, b) => a + b, 0) / values.length);
+}
+
+/** مؤشر الدرس: متوسط القياس البعدي (نطقاً وكتابةً)، وقبل إدخاله متوسط القبلي. */
+export function equityIndex(record: Pick<LessonRecord, "pre" | "post">): number | null {
+  return scoreAverage(record.post) ?? scoreAverage(record.pre);
+}
+
+/** مقدار تقدم الطالبة عن نفسها: البعدي ناقص القبلي. */
+export function growth(record: Pick<LessonRecord, "pre" | "post">): number | null {
+  const pre = scoreAverage(record.pre);
+  const post = scoreAverage(record.post);
+  return pre === null || post === null ? null : post - pre;
+}
+
+export type IndexStatus = "above" | "at" | "below";
+export function indexStatus(value: number): IndexStatus {
+  return value > BASELINE ? "above" : value === BASELINE ? "at" : "below";
+}
+
+/** مؤشر الطالبة العام: متوسط مؤشرات دروسها المؤرشفة هي فقط. */
+export function studentIndex(entries: ArchiveEntry[]): number | null {
+  const values = entries.map((e) => e.index).filter((v): v is number => v !== null);
+  if (values.length === 0) return null;
+  return Math.round(values.reduce((a, b) => a + b, 0) / values.length);
+}
+
+export function todayIso(now: Date = new Date()): string {
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${m}-${d}`;
+}
+
+function asUtc(iso: string): Date | null {
+  const date = new Date(`${iso}T00:00:00Z`);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+export function dayName(iso: string): string {
+  const date = asUtc(iso);
+  if (!date) return "";
+  return new Intl.DateTimeFormat("ar-SA-u-ca-gregory", { weekday: "long", timeZone: "UTC" }).format(
+    date,
+  );
+}
+
+export function hijriDate(iso: string): string {
+  const date = asUtc(iso);
+  if (!date) return "";
+  return new Intl.DateTimeFormat("ar-SA-u-ca-islamic-umalqura-nu-latn", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(date);
+}
+
+export function recordKey(studentId: string, lessonId: string): string {
+  return `${studentId}::${lessonId}`;
+}
+
+export function emptyRecord(date: string): LessonRecord {
+  return {
+    date,
+    pre: { oral: null, written: null },
+    post: { oral: null, written: null },
+    writing: "",
+    notes: "",
+    examples: null,
+    archived: false,
+  };
+}
+
+export function isMeasured(record: LessonRecord): boolean {
+  return (
+    record.pre.oral !== null &&
+    record.pre.written !== null &&
+    record.post.oral !== null &&
+    record.post.written !== null
+  );
+}
+
+function pickNext(
+  lessons: Lesson[],
+  current: Lesson,
+  isArchived: (id: string) => boolean,
+): string | null {
+  const same = lessons.filter((l) => l.subject === current.subject);
+  const at = same.findIndex((l) => l.id === current.id);
+  const ordered = [
+    ...same.slice(at + 1),
+    ...same.slice(0, Math.max(at, 0)),
+    ...lessons.filter((l) => l.subject !== current.subject),
+  ];
+  return ordered.find((l) => !isArchived(l.id))?.id ?? null;
+}
+
+export type ArchiveResult =
+  | { ok: true; state: AppState; nextLessonId: string | null }
+  | { ok: false; reason: "archived" | "incomplete" };
+
+/**
+ * يوثّق الدرس في سجل الشواهد كنسخة ثابتة ويقفل سجله، ثم ينتقل للدرس التالي.
+ * الدرس المؤرشف لا يُعدَّل ولا يُؤرشف مرة أخرى.
+ */
+export function archiveLesson(
+  state: AppState,
+  student: Student,
+  lesson: Lesson,
+  lessons: Lesson[],
+  now: string,
+): ArchiveResult {
+  const key = recordKey(student.id, lesson.id);
+  const record = state.records[key];
+  if (record?.archived) return { ok: false, reason: "archived" };
+  if (!record || !isMeasured(record)) return { ok: false, reason: "incomplete" };
+
+  const entry: ArchiveEntry = {
+    id: `${key}::${now}`,
+    studentId: student.id,
+    studentName: student.name,
+    grade: student.grade,
+    day: dayName(record.date),
+    date: record.date,
+    subject: SUBJECTS[lesson.subject].name,
+    lessonTitle: lesson.title,
+    skill: lesson.skill,
+    pre: { ...record.pre },
+    post: { ...record.post },
+    index: equityIndex(record),
+    writing: record.writing,
+    notes: record.notes,
+    archivedAt: now,
+  };
+  const records = { ...state.records, [key]: { ...record, archived: true } };
+  const nextLessonId = pickNext(
+    lessons,
+    lesson,
+    (id) => records[recordKey(student.id, id)]?.archived === true,
+  );
+  return {
+    ok: true,
+    nextLessonId,
+    state: {
+      ...state,
+      records,
+      archive: [...state.archive, entry],
+      activeLessonId: nextLessonId ?? state.activeLessonId,
+    },
+  };
+}
+
+function tokens(text: string): string[] {
+  return text.split(/\s+/).filter((t) => t.length > 0);
+}
+
+/** ألعاب الدرس: المكتوبة له، أو مولّدة من أمثلته عند غيابها. */
+export function lessonGames(lesson: Lesson): { quiz: QuizQuestion[]; order: OrderGame | null } {
+  let quiz = lesson.quiz;
+  if (quiz.length === 0) {
+    const lasts = lesson.examples.map((e) => tokens(e).at(-1) ?? "");
+    quiz = lesson.examples.slice(0, 3).flatMap((example, i) => {
+      const parts = tokens(example);
+      const correct = parts.at(-1);
+      if (parts.length < 2 || !correct) return [];
+      const distractors = [...new Set(lasts.filter((w) => w && w !== correct))].slice(0, 2);
+      if (distractors.length === 0) return [];
+      const options = [...distractors];
+      const answer = i % (options.length + 1);
+      options.splice(answer, 0, correct);
+      return [{ q: `أكملي: ${parts.slice(0, -1).join(" ")} …`, options, answer }];
+    });
+  }
+  let order = lesson.order;
+  if (!order) {
+    const source = lesson.examples.map(tokens).find((p) => p.length >= 3);
+    order = source ? { prompt: "رتّبي الكلمات كما وردت في المثال", items: source } : null;
+  }
+  return { quiz, order };
+}
+
+export type Audience = "student" | "teacher";
+
+/** الوكيل الذكي: الخطوة التالية والتشجيع بحسب حالة الدرس. */
+export function agentAdvice(
+  record: LessonRecord,
+  audience: Audience,
+): { next: string; cheer: string } {
+  const hasPre = scoreAverage(record.pre) !== null;
+  const hasPost = scoreAverage(record.post) !== null;
+  const g = growth(record);
+  const index = equityIndex(record);
+  let next: string;
+  let cheer: string;
+  if (audience === "student") {
+    next = record.archived
+      ? "هذا الدرس مكتمل وموثّق باسمك. انتقلي إلى الدرس التالي بثقة."
+      : !hasPre
+        ? "لنبدأ بخطوة صغيرة: اقرئي النص بصوتك مع معلمتك."
+        : !hasPost
+          ? "اسمعي الأمثلة، ثم جرّبي اللعبة الأولى، وبعدها اكتبي في مساحة التطبيق الكتابي."
+          : "أكملتِ خطوات الدرس. اطلبي من معلمتك توثيق إنجازك.";
+    cheer =
+      g === null
+        ? "كل خطوة صغيرة تقرّبك من هدفك. أنتِ قادرة!"
+        : g > 0
+          ? `تقدّمتِ ${g} درجة عن بدايتك في هذا الدرس. هذا إنجازك أنتِ!`
+          : "التعلّم يحتاج وقتاً، وسنجرّب معاً طريقة جديدة.";
+  } else {
+    next = record.archived
+      ? "الدرس مؤرشف في سجل الشواهد. يمكنك متابعة الدرس التالي في مسار الطالبة."
+      : !hasPre
+        ? "ابدئي بالقياس القبلي نطقاً وكتابةً قبل أي تدخل."
+        : !hasPost
+          ? "نفّذي الشرح والأمثلة الناطقة واللعبتين، ثم سجّلي القياس البعدي."
+          : "اكتملت القياسات. دوّني ملاحظاتك ثم اضغطي «أرشفة الإنجاز والانتقال للتالي».";
+    cheer =
+      index === null
+        ? "سيظهر هنا اقتراح علاجي أو إثرائي بعد تسجيل القياس."
+        : index < BASELINE
+          ? "اقتراح علاجي: أعيدي المهارة بمحسوسات وأمثلة أقصر، مع جلسة قصيرة إضافية."
+          : "اقتراح إثرائي: قدّمي مهمة أعلى في هرم بلوم (تحليل أو ابتكار) على المهارة نفسها.";
+  }
+  return { next, cheer };
+}
+
+function csvCell(value: string | number | null): string {
+  const text = value === null ? "" : String(value);
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+export const ARCHIVE_COLUMNS = [
+  "الطالبة",
+  "الصف",
+  "اليوم",
+  "التاريخ",
+  "المادة",
+  "الدرس",
+  "المهارة",
+  "القبلي نطقاً",
+  "القبلي كتابةً",
+  "البعدي نطقاً",
+  "البعدي كتابةً",
+  "مؤشر تكافؤ الفرص",
+  "التطبيق الكتابي",
+  "الملاحظات والتوصيات",
+];
+
+export function archiveRow(e: ArchiveEntry): (string | number | null)[] {
+  return [
+    e.studentName,
+    e.grade,
+    e.day,
+    e.date,
+    e.subject,
+    e.lessonTitle,
+    e.skill,
+    e.pre.oral,
+    e.pre.written,
+    e.post.oral,
+    e.post.written,
+    e.index,
+    e.writing,
+    e.notes,
+  ];
+}
+
+export function toCsv(entries: ArchiveEntry[]): string {
+  return [ARCHIVE_COLUMNS, ...entries.map(archiveRow)]
+    .map((row) => row.map(csvCell).join(","))
+    .join("\r\n");
+}
