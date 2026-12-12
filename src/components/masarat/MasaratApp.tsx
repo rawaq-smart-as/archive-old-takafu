@@ -62,7 +62,9 @@ import { cn } from "@/lib/utils";
 
 import { OrderGameCard, QuizGame } from "./Games";
 import { CaseFile, CaseReport } from "./CaseFile";
+import { IEP_PLANS } from "@/lib/masarat/caseForms";
 import { StudentPlans } from "./StudentPlans";
+import { StudentFile } from "./StudentFile";
 import { InterventionPlanCard, PlanReport } from "./InterventionPlan";
 import { IepWizard } from "./IepWizard";
 import { CompletedLessons } from "./CompletedLessons";
@@ -78,7 +80,8 @@ import {
 import { AgentCard, ArchiveLog, IndexCard, MeasureCards, Report, WritingNotes } from "./Progress";
 import { SectionIcon } from "./icons";
 import { Smartboard } from "./Smartboard";
-import { HomeCards, PlanApprovalCard, Rail, ToolView } from "./Tools";
+import { HomeCards, PerformanceReport, PlanApprovalCard, Rail, ToolView } from "./Tools";
+import type { EvidenceImages } from "./Tools";
 
 const SELECT_CLASS =
   "h-11 min-w-0 rounded-lg border border-input bg-background px-3 text-base font-medium";
@@ -486,6 +489,7 @@ function Workspace({
     mode: "pdf" | "word";
     name: string;
     planId?: string;
+    performance?: EvidenceImages;
   } | null>(null);
 
   useEffect(() => {
@@ -498,8 +502,29 @@ function Workspace({
     }
     const done = () => setJob(null);
     window.addEventListener("afterprint", done, { once: true });
-    window.print();
-    return () => window.removeEventListener("afterprint", done);
+    // صور الشواهد تُنتظر حتى تُحمَّل (بمهلة قصيرة) قبل فتح نافذة الطباعة حتى لا تخرج فارغة.
+    let cancelled = false;
+    const pending = Array.from(document.querySelectorAll<HTMLImageElement>("#masarat-report img"))
+      .filter((img) => !img.complete)
+      .map(
+        (img) =>
+          new Promise<void>((resolve) => {
+            img.addEventListener("load", () => resolve(), { once: true });
+            img.addEventListener("error", () => resolve(), { once: true });
+          }),
+      );
+    if (pending.length === 0) {
+      window.print();
+    } else {
+      const timeout = new Promise<void>((resolve) => setTimeout(resolve, 3000));
+      void Promise.race([Promise.all(pending), timeout]).then(() => {
+        if (!cancelled) window.print();
+      });
+    }
+    return () => {
+      cancelled = true;
+      window.removeEventListener("afterprint", done);
+    };
   }, [job]);
 
   useEffect(() => {
@@ -815,6 +840,27 @@ function Workspace({
                 setCaseForm(formId);
                 onView("cases");
               }}
+              onPrintPerformance={(images) =>
+                setJob({ formIds: [], mode: "pdf", name: "شواهد-الأداء-الوظيفي", performance: images })
+              }
+            />
+          )}
+
+          {!preview && view === "student-file" && (
+            <StudentFile
+              student={student}
+              caseFile={caseData}
+              files={state.attachments[student.id] ?? {}}
+              sessions={state.tools.records["sessions"] ?? []}
+              onAttach={(slot, a) => update((s) => addAttachment(s, student.id, slot, a))}
+              onDetach={(slot, id) => update((s) => removeAttachment(s, student.id, slot, id))}
+              onExport={(mode) => exportCase(IEP_PLANS.map((plan) => plan.formId), mode)}
+              onEdit={(formId) => {
+                setIepPlan(formId);
+                setIepStep(null);
+                onView("iep");
+              }}
+              onView={onView}
             />
           )}
 
@@ -830,6 +876,7 @@ function Workspace({
                 onView("iep");
               }}
               onPrint={(formId) => exportCase([formId], "pdf")}
+              onLink={onView}
             />
           )}
 
@@ -1085,7 +1132,9 @@ function Workspace({
           <Smartboard lesson={lesson} examples={examples} onClose={() => setBoard(false)} />
         )}
       </div>
-      {jobPlan ? (
+      {job?.performance ? (
+        <PerformanceReport state={state} images={job.performance} />
+      ) : jobPlan ? (
         <PlanReport student={student} entry={jobPlan} />
       ) : job && job.formIds.length > 0 ? (
         <CaseReport

@@ -1,4 +1,4 @@
-import { Eye, FileText, Pencil, Printer } from "lucide-react";
+import { ArrowRightLeft, DoorOpen, Eye, FileText, FolderOpen, Pencil, Printer } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { IEP_PLANS } from "@/lib/masarat/caseForms";
@@ -30,6 +30,7 @@ export function StudentPlans({
   sessions,
   onOpen,
   onPrint,
+  onLink,
 }: {
   student: Student;
   caseFile: Record<string, Values>;
@@ -38,12 +39,30 @@ export function StudentPlans({
   /** يفتح خطة المادة في «الخطة الفردية» على الخطوة المطلوبة */
   onOpen: (formId: string, stepId: string) => void;
   onPrint: (formId: string) => void;
+  /** روابط مباشرة من حساب الطالبة: ملفها المستقل وخروجها وانتقالها */
+  onLink?: (view: "student-file" | "exit" | "transfer") => void;
 }) {
   return (
     <Section icon="🧩" title={`الخطط الفردية — ${student.name}`}>
       <p className="text-sm leading-relaxed text-muted-foreground">
         خطة مستقلة لكل مادة داخل ملف هذه الطالبة. «عرض الخطة كاملة» يفتح كل محتواها مع ملفات PDF المرفقة بها.
       </p>
+      {onLink && (
+        <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label={`روابط ملف ${student.name}`}>
+          <Button onClick={() => onLink("student-file")}>
+            <FolderOpen aria-hidden="true" />
+            فتح ملف الطالبة المستقل
+          </Button>
+          <Button variant="outline" onClick={() => onLink("exit")}>
+            <DoorOpen aria-hidden="true" />
+            تسهيل خروج طالبة
+          </Button>
+          <Button variant="outline" onClick={() => onLink("transfer")}>
+            <ArrowRightLeft aria-hidden="true" />
+            انتقال طالبة
+          </Button>
+        </div>
+      )}
       <div className="mt-3 grid gap-3 md:grid-cols-2">
         {IEP_PLANS.map((plan) => {
           const values = caseFile[plan.formId] ?? {};

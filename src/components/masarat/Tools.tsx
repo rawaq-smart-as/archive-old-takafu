@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, ArrowRight, Download, Eye, EyeOff, Pencil, Plus, Save, Trash2 } from "lucide-react";
+import { Printer, Archive, ArchiveRestore, ArrowRight, Download, Eye, EyeOff, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 
@@ -51,6 +51,7 @@ import type {
   ToolRecord,
 } from "@/lib/masarat/types";
 import { deliverFile, wordBlob } from "@/lib/masarat/browser";
+import { loadFile } from "@/lib/masarat/files";
 import { cn } from "@/lib/utils";
 
 import { Attachments } from "./Attachments";
@@ -556,7 +557,105 @@ function RecordsTool({
 }
 
 /** شواهد الأداء الوظيفي للمعلمة: لكل عنصر شواهده من المنصة وما ترفعه من صور وملفات PDF. */
-function PerformanceTool({ state, update, onView }: { state: AppState; update: Update; onView: (view: SectionId) => void }) {
+export type EvidenceImages = Record<string, { name: string; url: string }[]>;
+
+function performanceRows(state: AppState) {
+  return PERFORMANCE_ELEMENTS.map((element) => {
+    const files = attachmentsOf(state, TEACHER_FILES_ID, performanceSlot(element.n));
+    const sources = element.sources.map((source) => ({ source, count: evidenceCount(state, source) }));
+    return { element, files, sources };
+  });
+}
+
+/** ملف شواهد الأداء الوظيفي للطباعة PDF: جدول العناصر على شكل جدول المعلمة، ثم ملحق بصور الشواهد. */
+export function PerformanceReport({ state, images }: { state: AppState; images: EvidenceImages }) {
+  const rows = performanceRows(state);
+  return (
+    <div id="masarat-report" className="report print-only" dir="rtl">
+      <p>{SHEET_SCHOOL}</p>
+      <h1>شواهد الأداء الوظيفي للمعلمة</h1>
+      <p>المعلمة: عذاء الحارثي — معلمة صعوبات التعلم</p>
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>العنصر</th>
+            <th>الوزن النسبي</th>
+            <th>أمثلة على تحقق العنصر</th>
+            <th>الشواهد من المنصة</th>
+            <th>الشواهد المرفقة</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ element, files, sources }) => (
+            <tr key={element.n}>
+              <td>{element.n}</td>
+              <td>{element.title}</td>
+              <td>{element.weight}%</td>
+              <td>{element.achieved.map((line) => `- ${line}`).join("\n")}</td>
+              <td>
+                {sources
+                  .filter((item) => item.count > 0)
+                  .map((item) => `- ${item.source.label}: ${item.count}`)
+                  .join("\n") || "\u00a0"}
+              </td>
+              <td>{files.map((file) => `- ${file.name}`).join("\n") || "\u00a0"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="report-signs">المعلمة: ……………………     مديرة المدرسة: ……………………</p>
+      {rows
+        .filter(({ element }) => (images[performanceSlot(element.n)] ?? []).length > 0)
+        .map(({ element }) => (
+          <div key={element.n} className="report-form">
+            <h2>
+              ملحق الشواهد — {element.n}. {element.title}
+            </h2>
+            {(images[performanceSlot(element.n)] ?? []).map((image) => (
+              <figure key={image.url} className="keep report-evidence">
+                <img src={image.url} alt={image.name} />
+                <figcaption>{image.name}</figcaption>
+              </figure>
+            ))}
+          </div>
+        ))}
+    </div>
+  );
+}
+
+function PerformanceTool({
+  state,
+  update,
+  onView,
+  onPrint,
+}: {
+  state: AppState;
+  update: Update;
+  onView: (view: SectionId) => void;
+  onPrint: (images: EvidenceImages) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  // الصور تُقرأ من الجهاز وتُجهَّز قبل فتح نافذة الطباعة حتى تظهر في ملف PDF.
+  const print = async () => {
+    setBusy(true);
+    const images: EvidenceImages = {};
+    try {
+      for (const element of PERFORMANCE_ELEMENTS) {
+        const slot = performanceSlot(element.n);
+        for (const file of attachmentsOf(state, TEACHER_FILES_ID, slot)) {
+          if (/\.pdf$/i.test(file.name)) continue;
+          const blob = await loadFile(file.id).catch(() => null);
+          if (!blob) continue;
+          const url = URL.createObjectURL(blob);
+          images[slot] = [...(images[slot] ?? []), { name: file.name, url }];
+        }
+      }
+    } finally {
+      setBusy(false);
+    }
+    onPrint(images);
+  };
   const rows = PERFORMANCE_ELEMENTS.map((element) => {
     const files = attachmentsOf(state, TEACHER_FILES_ID, performanceSlot(element.n));
     const sources = element.sources.map((source) => ({ source, count: evidenceCount(state, source) }));
@@ -587,10 +686,16 @@ function PerformanceTool({ state, update, onView }: { state: AppState; update: U
       icon="🏆"
       title="شواهد الأداء الوظيفي"
       action={
-        <Button variant="outline" onClick={download}>
-          <Download aria-hidden="true" />
-          تنزيل ملف الشواهد
-        </Button>
+        <span className="flex flex-wrap gap-1.5">
+          <Button disabled={busy} onClick={() => void print()}>
+            <Printer aria-hidden="true" />
+            {busy ? "جارٍ التجهيز…" : "طباعة الشواهد PDF"}
+          </Button>
+          <Button variant="outline" onClick={download}>
+            <Download aria-hidden="true" />
+            تنزيل Word
+          </Button>
+        </span>
       }
     >
       <p className="leading-relaxed text-muted-foreground">
@@ -1290,6 +1395,7 @@ export function ToolView({
   student,
   onView,
   onOpenForm,
+  onPrintPerformance,
 }: {
   view: SectionId;
   state: AppState;
@@ -1297,6 +1403,7 @@ export function ToolView({
   student: Student;
   onView: (view: SectionId) => void;
   onOpenForm: OpenForm;
+  onPrintPerformance: (images: EvidenceImages) => void;
 }) {
   const hub = SECTIONS.some((section) => section.id === view && section.hub);
   const back = hub && (
@@ -1327,7 +1434,7 @@ export function ToolView({
         <WorkFiles state={state} update={update} />
       </>
     );
-  if (view === "performance") return <PerformanceTool state={state} update={update} onView={onView} />;
+  if (view === "performance") return <PerformanceTool state={state} update={update} onView={onView} onPrint={onPrintPerformance} />;
   if (view === "calendar") return <CalendarTool state={state} update={update} />;
   if (view === "survey") return <SurveyTool state={state} update={update} />;
   if (view === "about") return <AboutTool />;

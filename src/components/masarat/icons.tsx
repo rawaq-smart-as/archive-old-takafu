@@ -53,6 +53,7 @@ type Tone = keyof typeof TONES;
 const ICONS: Record<string, [LucideIcon, Tone]> = {
   home: [Home, "teal"],
   students: [GraduationCap, "teal"],
+  "student-file": [FolderOpen, "blue"],
   plans: [FileText, "blue"],
   iep: [ClipboardList, "violet"],
   sessions: [Clock, "amber"],

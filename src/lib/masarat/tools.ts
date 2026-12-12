@@ -29,6 +29,7 @@ export type SectionId =
   | "meetings"
   | "teacher-table"
   | "performance"
+  | "student-file"
   | "exit"
   | "transfer"
   | "tasks"
@@ -49,6 +50,7 @@ export interface SectionInfo {
 export const SECTIONS: SectionInfo[] = [
   { id: "home", label: "الرئيسية", icon: "🏠", hint: "", student: false },
   { id: "students", label: "الطالبات", icon: "👩‍🎓", hint: "إضافة الطالبات واختيار ملف كل واحدة", student: true },
+  { id: "student-file", label: "ملف الطالبة", icon: "🗂️", hint: "ملف مستقل للطالبة: خطة كل مادة وملفاتها وجدولها وسجل متابعتها", student: true },
   { id: "plans", label: "الخطط", icon: "✨", hint: "خطة التدخل وملف الخطط ومسار الاعتماد", student: true },
   { id: "iep", label: "الخطة الفردية", icon: "🧩", hint: "خمس خطوات تعبّئ البرنامج التربوي الفردي لكل طالبة", student: true },
   { id: "sessions", label: "الحصص", icon: "⏱️", hint: "سجل الحصص المنفذة لكل طالبة ومطابقتها لجدول المادة", student: true },
@@ -124,6 +126,8 @@ export interface PerformanceElement {
   title: string;
   /** الوزن النسبي بالمئة */
   weight: number;
+  /** أمثلة على تحقق العنصر من الجدول الذي أرفقته المعلمة */
+  achieved: string[];
   /** أمثلة شواهد من الجدول الذي أرفقته المعلمة */
   examples: string[];
   sources: EvidenceSource[];
@@ -149,17 +153,17 @@ const SRC = {
 
 /** عناصر تقويم الأداء الوظيفي وأوزانها كما في الجدول الذي أرفقته المعلمة (ليس نصاً رسمياً متحققاً منه). */
 export const PERFORMANCE_ELEMENTS: PerformanceElement[] = [
-  { n: 1, title: "أداء الواجبات الوظيفية", weight: 10, examples: ["سجل الدوام الرسمي", "سجل المناوبة والإشراف", "سجل الانتظار", "خطة توزيع المنهج"], sources: [SRC.sessions, SRC.distribution] },
-  { n: 2, title: "التفاعل مع المجتمع المهني", weight: 10, examples: ["سجل مجتمعات التعلم", "سجل تبادل الزيارات", "تقرير درس تطبيقي", "شهادات حضور"], sources: [SRC.development, SRC.minutes, SRC.meetings] },
-  { n: 3, title: "التفاعل مع أولياء الأمور", weight: 10, examples: ["صور من الجمعية العمومية", "تقرير اجتماع مع ولي الأمر", "نسخة من الخطة الأسبوعية"], sources: [SRC.contact] },
-  { n: 4, title: "التنويع في استراتيجيات التدريس", weight: 10, examples: ["تقرير عن تطبيق استراتيجية", "ملف إنجاز المعلمة"], sources: [SRC.prepared, SRC.curriculum] },
-  { n: 5, title: "تحسين نتائج المتعلمين", weight: 10, examples: ["نتائج الاختبارات القبلية والبعدية", "كشف متابعة الطالبات"], sources: [SRC.archive, SRC.followed] },
-  { n: 6, title: "إعداد وتنفيذ خطة التعلم", weight: 10, examples: ["خطة توزيع المنهج", "نماذج من إعداد الدروس", "نماذج من الواجبات والاختبارات"], sources: [SRC.iepPlans, SRC.prepared, SRC.distribution] },
-  { n: 7, title: "توظيف تقنيات ووسائل التعلم المناسبة", weight: 10, examples: ["صور من الوسائل التعليمية", "تقرير عن برنامج تقني"], sources: [SRC.lessons, SRC.events] },
-  { n: 8, title: "تهيئة البيئة التعليمية", weight: 5, examples: ["تقرير تصنيف الطالبات حسب أنماط التعلم", "نماذج من التحفيز المادي والمعنوي"], sources: [SRC.reinforce] },
-  { n: 9, title: "الإدارة الصفية", weight: 5, examples: ["كشف المتابعة", "تطبيق إدارة الصف"], sources: [SRC.sessions, SRC.followed] },
-  { n: 10, title: "تحليل نتائج المتعلمين وتشخيص مستوياتهم", weight: 10, examples: ["تقرير تحليل نتائج الطالبات", "سجل معالجة الفاقد التعليمي"], sources: [SRC.tests, SRC.archive] },
-  { n: 11, title: "تنوع أساليب التقويم", weight: 10, examples: ["نماذج من الاختبارات", "ملفات إنجاز الطالبات", "نماذج من المهام الأدائية والمشاريع"], sources: [SRC.tests, SRC.archive] },
+  { n: 1, title: "أداء الواجبات الوظيفية", weight: 10, achieved: ["التقيد بالدوام الرسمي", "تأدية الحصص وفق الجدول", "المشاركة في الإشراف والمناوبة", "إعداد ومتابعة الدروس والواجبات"], examples: ["سجل الدوام الرسمي", "سجل المناوبة والإشراف", "سجل الانتظار", "خطة توزيع المنهج"], sources: [SRC.sessions, SRC.distribution] },
+  { n: 2, title: "التفاعل مع المجتمع المهني", weight: 10, achieved: ["المشاركة في مجتمعات التعلم المهنية", "تبادل الزيارات", "الدروس التطبيقية", "حضور الدورات والورش التدريبية"], examples: ["سجل مجتمعات التعلم", "سجل تبادل الزيارات", "تقرير درس تطبيقي", "شهادات حضور"], sources: [SRC.development, SRC.minutes, SRC.meetings] },
+  { n: 3, title: "التفاعل مع أولياء الأمور", weight: 10, achieved: ["التواصل مع أولياء الأمور", "تزويدهم بمستويات الطالبات", "إيصال الملاحظات", "المشاركة في الجمعية العمومية"], examples: ["صور من الجمعية العمومية", "تقرير اجتماع مع ولي الأمر", "نسخة من الخطة الأسبوعية"], sources: [SRC.contact] },
+  { n: 4, title: "التنويع في استراتيجيات التدريس", weight: 10, achieved: ["استخدام استراتيجيات متنوعة", "مراعاة الفروق الفردية"], examples: ["تقرير عن تطبيق استراتيجية", "ملف إنجاز المعلمة"], sources: [SRC.prepared, SRC.curriculum] },
+  { n: 5, title: "تحسين نتائج المتعلمين", weight: 10, achieved: ["معالجة الفاقد التعليمي", "خطط علاجية للطالبات الضعيفات", "خطط إثرائية للمتميزات", "تكريم الطالبات المتميزات"], examples: ["نتائج الاختبارات القبلية والبعدية", "كشف متابعة الطالبات"], sources: [SRC.archive, SRC.followed] },
+  { n: 6, title: "إعداد وتنفيذ خطة التعلم", weight: 10, achieved: ["توزيع المنهج وإعداد الدروس", "إعداد الواجبات والاختبارات", "تنفيذ الدروس"], examples: ["خطة توزيع المنهج", "نماذج من إعداد الدروس", "نماذج من الواجبات والاختبارات"], sources: [SRC.iepPlans, SRC.prepared, SRC.distribution] },
+  { n: 7, title: "توظيف تقنيات ووسائل التعلم المناسبة", weight: 10, achieved: ["دمج التقنية في التعليم", "التنويع في الوسائل التعليمية"], examples: ["صور من الوسائل التعليمية", "تقرير عن برنامج تقني"], sources: [SRC.lessons, SRC.events] },
+  { n: 8, title: "تهيئة البيئة التعليمية", weight: 5, achieved: ["مراعاة حاجات الطالبات", "التهيئة النفسية", "التحفيز المادي والمعنوي", "توفير متطلبات الدرس"], examples: ["تقرير تصنيف الطالبات حسب أنماط التعلم", "نماذج من التحفيز المادي والمعنوي"], sources: [SRC.reinforce] },
+  { n: 9, title: "الإدارة الصفية", weight: 5, achieved: ["ضبط سلوك الطالبات", "شد انتباههن", "متابعة الحضور والغياب"], examples: ["كشف المتابعة", "تطبيق إدارة الصف"], sources: [SRC.sessions, SRC.followed] },
+  { n: 10, title: "تحليل نتائج المتعلمين وتشخيص مستوياتهم", weight: 10, achieved: ["تحليل نتائج الاختبارات", "تصنيف الطالبات حسب النتائج", "معالجة الفاقد التعليمي", "تحديد نقاط القوة والضعف"], examples: ["تقرير تحليل نتائج الطالبات", "سجل معالجة الفاقد التعليمي"], sources: [SRC.tests, SRC.archive] },
+  { n: 11, title: "تنوع أساليب التقويم", weight: 10, achieved: ["تطبيق اختبارات ورقية وإلكترونية", "المشاريع الطلابية", "المهام الأدائية", "ملفات إنجاز الطالبات"], examples: ["نماذج من الاختبارات", "ملفات إنجاز الطالبات", "نماذج من المهام الأدائية والمشاريع"], sources: [SRC.tests, SRC.archive] },
 ];
 
 export function performanceSlot(n: number): string {

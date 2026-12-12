@@ -23,7 +23,7 @@ function hasId(field: CaseField): field is Exclude<CaseField, { kind: "heading" 
 }
 
 /** عرض للقراءة فقط لنموذج (9) كاملاً كما سيُطبع. */
-function Preview({ fields, values }: { fields: CaseField[]; values: Values }) {
+export function Preview({ fields, values }: { fields: CaseField[]; values: Values }) {
   return (
     <div className="space-y-2 rounded-2xl border bg-background p-4 leading-relaxed">
       {fields.map((field, i) => {
