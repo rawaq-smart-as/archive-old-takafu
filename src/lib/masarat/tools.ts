@@ -12,6 +12,7 @@ export type SectionId =
   | "students"
   | "plans"
   | "iep"
+  | "sessions"
   | "lessons"
   | "tests"
   | "calendar"
@@ -39,6 +40,7 @@ export const SECTIONS: SectionInfo[] = [
   { id: "students", label: "الطالبات", icon: "👩‍🎓", hint: "إضافة الطالبات واختيار ملف كل واحدة", student: true },
   { id: "plans", label: "الخطط", icon: "✨", hint: "خطة التدخل وملف الخطط ومسار الاعتماد", student: true },
   { id: "iep", label: "الخطة الفردية", icon: "🧩", hint: "خمس خطوات تعبّئ البرنامج التربوي الفردي لكل طالبة", student: true },
+  { id: "sessions", label: "الحصص", icon: "⏱️", hint: "سجل الحصص المنفذة لكل طالبة ومطابقتها لجدول المادة", student: true },
   { id: "lessons", label: "الدروس", icon: "📖", hint: "دروس الجسر والقياس القبلي والبعدي والأرشفة", student: true },
   { id: "tests", label: "الاختبارات", icon: "📝", hint: "الاختبارات التشخيصية لكل طالبة مع سجلها السابق", student: true },
   { id: "calendar", label: "التقويم", icon: "🗓️", hint: "بداية العام ونهايته والإجازات وجدول الأسابيع", student: false },
@@ -66,7 +68,7 @@ export interface ToolField {
 }
 
 export interface RecordTool {
-  id: "minutes" | "development" | "tests" | "curriculum" | "distribution";
+  id: "minutes" | "development" | "tests" | "curriculum" | "distribution" | "sessions";
   title: string;
   icon: string;
   intro: string;
@@ -80,11 +82,35 @@ export interface RecordTool {
   keepHistory: boolean;
   /** تنبيه بأن المحتوى مسودة غير متحقَّق منها */
   draftNote?: string;
+  /** سجلات حصص تُطابَق بيومها وحصتها مع جدول حصص المادة في الخطة الفردية */
+  schedule?: boolean;
   /** حقل أسئلة بصيغة «السؤال | خيار | خيار | رقم الإجابة» يُعرض تفاعلياً */
   quizField?: string;
 }
 
 export const RECORD_TOOLS: RecordTool[] = [
+  {
+    id: "sessions",
+    title: "سجل الحصص المنفذة",
+    icon: "⏱️",
+    intro:
+      "كل حصة نُفّذت للطالبة: مادتها ومهارتها وتاريخها وحصتها. اليوم يُحسب من التاريخ، وتُطابَق الحصة مع جدول حصص المادة في خطتها الفردية.",
+    addLabel: "حصة جديدة",
+    titleFields: ["lesson", "subject"],
+    perStudent: true,
+    keepHistory: false,
+    schedule: true,
+    fields: [
+      { id: "subject", label: "المادة", kind: "select", options: SUBJECT_NAMES },
+      { id: "lesson", label: "المهارة / الدرس", kind: "text" },
+      { id: "date", label: "تاريخ التنفيذ", kind: "date" },
+      { id: "period", label: "الحصة", kind: "select", options: ["1", "2", "3", "4", "5", "6", "7"] },
+      { id: "goal", label: "رقم الهدف قصير المدى", kind: "text" },
+      { id: "prep", label: "لها تحضير (نموذج 13 إجراءات التدريس)", kind: "select", options: ["نعم", "لا"] },
+      { id: "report", label: "لها تقرير تنفيذ", kind: "select", options: ["نعم", "لا"] },
+      { id: "notes", label: "ملاحظات", kind: "textarea" },
+    ],
+  },
   {
     id: "minutes",
     title: "محاضر الاجتماعات",

@@ -862,3 +862,37 @@ export function studentTimetable(
     ),
   );
 }
+
+export interface SessionSchedule {
+  /** اسم اليوم محسوباً من التاريخ، فلا يختلف اليوم عن التاريخ */
+  day: string;
+  hijri: string;
+  /** حصص المادة في ذلك اليوم بحسب جدولها في الخطة الفردية */
+  scheduled: number[];
+  /** ok مطابقة · period حصة أخرى في اليوم نفسه · day لا حصة للمادة ذلك اليوم · unknown المادة غير محددة */
+  status: "ok" | "period" | "day" | "unknown";
+}
+
+/** يطابق حصة منفذة (مادتها وتاريخها ورقم حصتها) مع جدول حصص المادة في ملف حالة الطالبة. */
+export function sessionSchedule(
+  caseFile: Record<string, Record<string, string>>,
+  values: Record<string, string>,
+  gridId: string,
+  periods: number,
+): SessionSchedule | null {
+  const iso = values["date"] ?? "";
+  const date = asUtc(iso);
+  if (!date) return null;
+  const base = { day: dayName(iso), hijri: hijriDate(iso) };
+  const planId = iepPlanOfSubject(values["subject"] ?? "");
+  if (!planId) return { ...base, scheduled: [], status: "unknown" };
+  const dayIndex = date.getUTCDay();
+  const scheduled: number[] = [];
+  for (let p = 0; p < periods; p += 1) {
+    if ((caseFile[planId]?.[tableKey(gridId, dayIndex, p)] ?? "").trim()) scheduled.push(p + 1);
+  }
+  if (scheduled.length === 0) return { ...base, scheduled, status: "day" };
+  const period = Number(values["period"] ?? "");
+  const ok = !period || scheduled.includes(period);
+  return { ...base, scheduled, status: ok ? "ok" : "period" };
+}

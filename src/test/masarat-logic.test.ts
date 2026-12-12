@@ -4,6 +4,7 @@ import { lessonsFor } from "@/lib/masarat/lessons";
 import { CASE_FORMS, IEP_PLANS, IEP_STEPS } from "@/lib/masarat/caseForms";
 import {
   fieldsProgress,
+  sessionSchedule,
   studentTimetable,
   iepPlanOfSubject,
   toggleLine,
@@ -400,5 +401,21 @@ describe("الوكيل الذكي للبرنامج التربوي الفردي",
     expect(table[2]?.[3]).toEqual([]);
     // طالبة أخرى لا ترى شيئاً من هذا الجدول
     expect(studentTimetable(state.caseFiles["s2"] ?? {}, ["iep", "iep-math"], "grid", 5, 7).flat(2)).toEqual([]);
+  });
+
+  it("الحصة المنفذة تُطابَق بيوم تاريخها وحصتها مع جدول المادة في الخطة", () => {
+    // الثلاثاء: لغتي في الحصتين 2 و6
+    let state = setCaseValue(defaultState(), "s1", "iep", "grid.2.1", "تدريس فردي");
+    state = setCaseValue(state, "s1", "iep", "grid.2.5", "تدريس تشاركي");
+    const file = state.caseFiles["s1"] ?? {};
+    const tuesday = "2026-10-27";
+    const ok = sessionSchedule(file, { subject: "لغتي الخالدة", date: tuesday, period: "6" }, "grid", 7);
+    expect(ok?.day).toBe("الثلاثاء");
+    expect(ok?.scheduled).toEqual([2, 6]);
+    expect(ok?.status).toBe("ok");
+    expect(sessionSchedule(file, { subject: "لغتي الخالدة", date: tuesday, period: "5" }, "grid", 7)?.status).toBe("period");
+    expect(sessionSchedule(file, { subject: "الرياضيات", date: tuesday, period: "6" }, "grid", 7)?.status).toBe("day");
+    expect(sessionSchedule(file, { subject: "لغتي الخالدة", date: "2026-10-28", period: "2" }, "grid", 7)?.status).toBe("day");
+    expect(sessionSchedule(file, { subject: "لغتي الخالدة", date: "" }, "grid", 7)).toBeNull();
   });
 });

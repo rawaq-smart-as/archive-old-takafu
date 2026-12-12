@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { DAY_PERIODS, IEP_GRID_ID } from "@/lib/masarat/caseForms";
 import {
+  sessionSchedule,
   approvePlan,
   cancelApproval,
   dayName,
@@ -161,6 +163,34 @@ function FieldEditor({
   );
 }
 
+/** يوم الحصة محسوباً من تاريخها، ومطابقتها لجدول حصص المادة في الخطة الفردية. */
+function ScheduleNote({
+  caseFile,
+  values,
+}: {
+  caseFile: Record<string, Record<string, string>>;
+  values: Record<string, string>;
+}) {
+  const info = sessionSchedule(caseFile, values, IEP_GRID_ID, DAY_PERIODS);
+  if (!info) return null;
+  const periods = info.scheduled.map((p) => `الحصة ${p}`).join(" و");
+  const subject = values["subject"] ?? "المادة";
+  return (
+    <p
+      className={cn(
+        "mt-1 rounded-lg px-2 py-1 text-sm font-medium",
+        info.status === "ok" ? "bg-primary-soft text-primary" : "bg-accent text-accent-foreground",
+      )}
+    >
+      {info.day} {info.hijri} ·{" "}
+      {info.status === "ok" && `✅ مطابقة لجدول ${subject} (${periods})`}
+      {info.status === "period" && `⚠ جدول ${subject} يوم ${info.day}: ${periods}، والمسجّل غيرها`}
+      {info.status === "day" && `⚠ لا حصة لمادة ${subject} يوم ${info.day} في جدولها`}
+      {info.status === "unknown" && "اختاري المادة لمطابقة الجدول"}
+    </p>
+  );
+}
+
 function recordTitle(tool: RecordTool, record: ToolRecord): string {
   const parts = tool.titleFields.map((id) => record.values[id]).filter((part) => part);
   return parts.length > 0 ? parts.join(" · ") : "سجل بلا عنوان";
@@ -237,6 +267,9 @@ function RecordsTool({
               />
             ))}
           </div>
+          {tool.schedule && (
+            <ScheduleNote caseFile={state.caseFiles[student.id] ?? {}} values={draft.values} />
+          )}
           {problem && (
             <p role="alert" className="mt-2 text-sm font-bold text-destructive">
               {problem}
@@ -278,6 +311,9 @@ function RecordsTool({
                         </span>
                       )}
                     </p>
+                    {tool.schedule && (
+                      <ScheduleNote caseFile={state.caseFiles[student.id] ?? {}} values={record.values} />
+                    )}
                     <dl className="mt-1 space-y-1 text-sm">
                       {tool.fields
                         .filter(
