@@ -26,10 +26,16 @@ import { Section } from "./parts";
 export interface AiStarter {
   planId: string;
   skill: string;
-  kind: "bloom" | "slides" | "teach";
+  kind: "bloom" | "slides" | "teach" | "style" | "support";
+  /** اسم النمط التعليمي أو الاستراتيجية المختارة */
+  detail?: string | undefined;
 }
 
-const STARTER_ASK: Record<AiStarter["kind"], (subject: string, skill: string) => string> = {
+const STARTER_ASK: Record<AiStarter["kind"], (subject: string, skill: string, detail?: string) => string> = {
+  style: (subject, skill, detail) =>
+    `كيّفي درس «${skill}» في ${subject} لطالبة نمطها التعليمي ${detail ?? "البصري"}: ثلاثة أنشطة قصيرة تناسب هذا النمط، ووسيلة واحدة بسيطة، وطريقة تقويم تناسبه.`,
+  support: (subject, skill, detail) =>
+    `طبّقي استراتيجية «${detail ?? "تحليل المهمة"}» على درس «${skill}» في ${subject}: خطوات التنفيذ في الحصة بالترتيب، ومثال واحد محلول، وما أقوله للطالبة في كل خطوة.`,
   bloom: (subject, skill) =>
     `بسّطي مهارة «${skill}» في ${subject} للطالبة، واربطيها بمواقف من واقعها اليومي، ورتّبي الشرح على هرم بلوم بشكل مبسط: نشاط قصير واحد لكل مستوى (أتذكّر، أفهم، أطبّق، أحلّل، أقوّم، أبتكر) يبدأ من الأسهل.`,
   teach: (subject, skill) =>
@@ -94,7 +100,7 @@ export function AiAssistant({
 }) {
   const [turns, setTurns] = useState<AssistantTurn[]>([]);
   const starterPlan = IEP_PLANS.find((item) => item.formId === starter?.planId);
-  const [draft, setDraft] = useState(starter && starterPlan ? STARTER_ASK[starter.kind](starterPlan.label, starter.skill) : "");
+  const [draft, setDraft] = useState(starter && starterPlan ? STARTER_ASK[starter.kind](starterPlan.label, starter.skill, starter.detail) : "");
   const [planId, setPlanId] = useState(starterPlan?.formId ?? IEP_PLANS[0]?.formId ?? "iep");
   const [skill, setSkill] = useState(starter?.skill ?? "");
   const [busy, setBusy] = useState(false);

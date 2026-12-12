@@ -1506,7 +1506,7 @@ export function ToolView({
   if (view === "assistant")
     return (
       <>
-        <AiAssistant key={`ai-${student.id}-${aiStarter ? `${aiStarter.kind}-${aiStarter.planId}-${aiStarter.skill}` : ""}`} state={state} update={update} student={student} assistant={assistant} starter={aiStarter} />
+        <AiAssistant key={`ai-${student.id}-${aiStarter ? `${aiStarter.kind}-${aiStarter.detail ?? ""}-${aiStarter.planId}-${aiStarter.skill}` : ""}`} state={state} update={update} student={student} assistant={assistant} starter={aiStarter} />
         <AssistantTool state={state} />
       </>
     );

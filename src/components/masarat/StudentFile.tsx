@@ -4,7 +4,8 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { CASE_FORMS, IEP_PLANS, isIepForm } from "@/lib/masarat/caseForms";
-import { STRATEGIC_SLOT, followUpBySkill, goalLog, isLessonSlot, goalNumbers, goalsSheet, hijriDate, strategicSheet, tableKey } from "@/lib/masarat/logic";
+import { INSPIRING_WORDS } from "@/lib/masarat/lessonKit";
+import { STRATEGIC_SLOT, lessonSlot, followUpBySkill, goalLog, isLessonSlot, goalNumbers, goalsSheet, hijriDate, strategicSheet, tableKey } from "@/lib/masarat/logic";
 import type { SectionId } from "@/lib/masarat/tools";
 import type { Attachment, Student, ToolRecord } from "@/lib/masarat/types";
 
@@ -214,8 +215,8 @@ export function StudentFile({
 }) {
   const [doneOpen, setDoneOpen] = useState(false);
   const [certificate, setCertificate] = useState<{ planId: string; skill: string } | null>(null);
-  const lessonAction = (action: LessonAction, planId: string, skill: string) => {
-    if (action === "teach" || action === "bloom" || action === "slides") onAi({ planId, skill, kind: action });
+  const lessonAction = (action: LessonAction, planId: string, skill: string, detail?: string) => {
+    if (action === "teach" || action === "bloom" || action === "slides" || action === "style" || action === "support") onAi({ planId, skill, kind: action, detail });
     else if (action === "certificate") {
       setCertificate({ planId, skill });
       document.getElementById("student-file-top")?.scrollIntoView({ block: "start" });
@@ -232,8 +233,44 @@ export function StudentFile({
     const form = CASE_FORMS.find((item) => item.id === slot);
     return form ? `نموذج (${form.number}): ${form.title}` : "ملف الخطط";
   };
+  const word = INSPIRING_WORDS[new Date().getDate() % INSPIRING_WORDS.length] ?? "";
+  const perPlan = IEP_PLANS.map((plan) => {
+    const goals = planGoals(caseFile[plan.formId] ?? {});
+    const skills = followUpBySkill(sessions, student.id, plan.formId);
+    return {
+      plan,
+      skills,
+      goals: goals.length,
+      goalsDone: goals.filter((goal) => goalLog(sessions, student.id, plan.formId, goal.number).done > 0).length,
+    };
+  });
+  const allGoals = perPlan.reduce((sum, item) => sum + item.goals, 0);
+  const stats = [
+    { label: "حصة منفذة", value: String(sessions.filter((record) => record.studentId === student.id).length) },
+    { label: "مهارة متحققة", value: String(perPlan.reduce((sum, item) => sum + item.skills.filter((skill) => skill.done > 0).length, 0)) },
+    { label: "ملف محفوظ", value: String(Object.values(files).reduce((sum, list) => sum + list.length, 0)) },
+    { label: "مؤشر الأداء", value: allGoals > 0 ? `${Math.round((perPlan.reduce((sum, item) => sum + item.goalsDone, 0) / allGoals) * 100)}%` : "—" },
+  ];
+  const lessonFiles = perPlan.flatMap((item) =>
+    item.skills.map((skill) => ({ slot: lessonSlot(item.plan.formId, skill.skill), label: `${item.plan.label} — درس «${skill.skill}»` })),
+  );
   return (
     <>
+      <div className="relative mb-4 overflow-hidden rounded-3xl bg-linear-to-l from-primary to-tone-violet p-5 text-primary-foreground shadow-lg">
+        <span aria-hidden="true" className="absolute -left-6 -top-8 size-32 rounded-full bg-primary-foreground/10" />
+        <span aria-hidden="true" className="absolute -bottom-10 left-24 size-24 rounded-full bg-primary-foreground/10" />
+        <p className="text-sm font-medium opacity-90">برنامج يسير التعليمي · ملف {student.name}</p>
+        <p className="mt-1 text-xl font-extrabold leading-relaxed sm:text-2xl">«{word}»</p>
+        <p className="mt-1 text-sm opacity-90">كلمة اليوم الملهمة — اقرئيها لطالبتكِ في بداية الحصة.</p>
+        <dl className="relative mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {stats.map((item) => (
+            <div key={item.label} className="rounded-2xl bg-primary-foreground/15 px-3 py-2 text-center">
+              <dd className="text-2xl font-extrabold">{item.value}</dd>
+              <dt className="text-xs font-medium opacity-90">{item.label}</dt>
+            </div>
+          ))}
+        </dl>
+      </div>
       <Section
         icon="🗂️"
         title={`ملف الطالبة — ${student.name} — ${student.grade}`}
@@ -313,7 +350,7 @@ export function StudentFile({
         </div>
       </Section>
 
-      <Section icon="🗓️" title={`جدول حصص ${student.name}`}>
+      <Section icon="🗓️" defaultOpen={false} title={`جدول حصص ${student.name}`}>
         <Timetable data={caseFile} />
       </Section>
 
@@ -327,6 +364,8 @@ export function StudentFile({
           <Section
             key={plan.formId}
             icon={plan.icon}
+            defaultOpen={false}
+            badge={`${skills.length} مهارة · ${planFiles.length} ملف`}
             title={`خطة ${plan.label} — ${student.name}`}
             action={
               <Button size="sm" variant="outline" onClick={() => onEdit(plan.formId)}>
@@ -336,7 +375,7 @@ export function StudentFile({
             }
           >
             <div className="space-y-3">
-              <Section sub icon="📎" title={`ملفات خطة ${plan.label}`} badge={`${planFiles.length} ملف`} defaultOpen={planFiles.length > 0}>
+              <Section sub icon="📎" title={`ملفات خطة ${plan.label}`} badge={`${planFiles.length} ملف`} defaultOpen={false}>
                 <Attachments
                   label={`ملفات خطة ${plan.label}`}
                   items={planFiles}
@@ -344,7 +383,7 @@ export function StudentFile({
                   onRemove={(id) => onDetach(plan.formId, id)}
                 />
               </Section>
-              <Section sub icon="🎯" title={`أهداف خطة ${plan.label}`}>
+              <Section sub icon="🎯" defaultOpen={false} title={`أهداف خطة ${plan.label}`}>
                 <GoalsBoard
                   values={caseFile[plan.formId] ?? {}}
                   sessions={sessions}
@@ -433,6 +472,7 @@ export function StudentFile({
               <Section
                 sub
                 icon="📖"
+                defaultOpen={false}
                 title={`الدروس وسجل المتابعة — ${plan.label}`}
                 badge={`${skills.length} مهارة`}
                 action={
@@ -477,25 +517,56 @@ export function StudentFile({
         )}
       </Section>
 
-      {others.length > 0 && (
-        <Section icon="📎" title={`بقية ملفات ${student.name}`} badge={`${others.reduce((sum, [, list]) => sum + list.length, 0)} ملف`}>
-          <p className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
-            <ClipboardList aria-hidden="true" className="size-4" />
-            الملفات المرفقة ببقية النماذج: التحضير وتقارير التنفيذ والتوزيع والشواهد.
-          </p>
-          <div className="space-y-3">
-            {others.map(([slot, list]) => (
+      <Section
+        icon="📎"
+        tone="amber"
+        defaultOpen={false}
+        title={`ملفات ${student.name}`}
+        badge={`${Object.values(files).reduce((sum, list) => sum + list.length, 0)} ملف`}
+      >
+        <p className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
+          <ClipboardList aria-hidden="true" className="size-4" />
+          كل ملفات الطالبة مرتبة في قوائم: الخطط، ثم ملفات كل درس، ثم التدريس الاستراتيجي، ثم بقية النماذج.
+        </p>
+        <div className="space-y-2">
+          {IEP_PLANS.map((plan) => (
+            <Section key={plan.formId} sub icon="📎" tone="blue" defaultOpen={false} title={`ملفات خطة ${plan.label}`} badge={`${(files[plan.formId] ?? []).length} ملف`}>
               <Attachments
-                key={slot}
-                label={slotLabel(slot)}
-                items={list}
-                onAdd={(a) => onAttach(slot, a)}
-                onRemove={(id) => onDetach(slot, id)}
+                label={`ملفات خطة ${plan.label}`}
+                items={files[plan.formId] ?? []}
+                onAdd={(a) => onAttach(plan.formId, a)}
+                onRemove={(id) => onDetach(plan.formId, id)}
               />
-            ))}
-          </div>
-        </Section>
-      )}
+            </Section>
+          ))}
+          {lessonFiles.map((item, i) => (
+            <Section
+              key={item.slot}
+              sub
+              icon="📄"
+              tone={GOAL_TONES[i % GOAL_TONES.length] ?? "blue"}
+              defaultOpen={false}
+              title={item.label}
+              badge={`${(files[item.slot] ?? []).length} ملف`}
+            >
+              <Attachments label={item.label} items={files[item.slot] ?? []} onAdd={(a) => onAttach(item.slot, a)} onRemove={(id) => onDetach(item.slot, id)} />
+            </Section>
+          ))}
+          <Section sub icon="🧭" tone="violet" defaultOpen={false} title="ملفات التدريس الاستراتيجي" badge={`${(files[STRATEGIC_SLOT] ?? []).length} ملف`}>
+            <Attachments
+              label="ملفات التدريس الاستراتيجي"
+              items={files[STRATEGIC_SLOT] ?? []}
+              onAdd={(a) => onAttach(STRATEGIC_SLOT, a)}
+              onRemove={(id) => onDetach(STRATEGIC_SLOT, id)}
+            />
+          </Section>
+          {others.map(([slot, list]) => (
+            <Section key={slot} sub icon="📎" tone="green" defaultOpen={false} title={slotLabel(slot)} badge={`${list.length} ملف`}>
+              <Attachments label={slotLabel(slot)} items={list} onAdd={(a) => onAttach(slot, a)} onRemove={(id) => onDetach(slot, id)} />
+            </Section>
+          ))}
+        </div>
+      </Section>
     </>
   );
 }
