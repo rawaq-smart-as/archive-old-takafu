@@ -37,7 +37,7 @@ use the editor.
 - Standalone HTML is packaged by `scripts/build-standalone.mjs` from the same Masarat components and styles, inline JS/CSS; inspect its temporary output before copying to public/downloads. Why: both formats share behaviour with no runtime network.
 - Case-file forms are data in `src/lib/masarat/caseForms.ts`, rendered generically by `CaseFile.tsx`; add or change a form there, not in components. Why: the forms mirror Ministry documents and must be editable without touching UI code.
 - Every print/Word export goes through the export job state in `MasaratApp.tsx`, which decides what `#masarat-report` holds. Why: the student report and case forms share that one print element.
-- The chat assistant (`Assistant.tsx`, `assistant.server.ts`, `assistant` prop) gets `assistantBrief` + turns passed through `hideStudentNames`; saved replies are `state.tools.records[ASSISTANT_SAVED_ID]`; it never edits student files.
+- Chat assistant (`Assistant.tsx`, `assistant.server.ts`): sends `assistantBrief` + turns via `hideStudentNames`; saved replies in `state.tools.records[ASSISTANT_SAVED_ID]`.
 - The AI intervention plan runs in `src/lib/masarat/plan.server.ts` behind `plan.functions.ts`; `MasaratApp` only receives it as the `planner` prop from the route. Why: the standalone HTML bundle shares the components and must not import server code.
 - Never send a student's name or id to the model; the plan input carries grade, subject, skill, scores and teacher notes only.
 - Attached PDFs: metadata lives in the localStorage state (`attachments`), the bytes in IndexedDB via `src/lib/masarat/files.ts`, touched only from event handlers. Why: localStorage cannot hold PDFs and the standalone file must work offline.
