@@ -4,6 +4,7 @@ import { lessonsFor } from "@/lib/masarat/lessons";
 import { CASE_FORMS, IEP_PLANS, IEP_STEPS } from "@/lib/masarat/caseForms";
 import {
   fieldsProgress,
+  studentTimetable,
   iepPlanOfSubject,
   toggleLine,
   BASELINE,
@@ -382,5 +383,22 @@ describe("الوكيل الذكي للبرنامج التربوي الفردي",
     expect(iepPlanOfSubject("لغة عربية")).toBe("iep");
     expect(iepPlanOfSubject("لغتي الخالدة")).toBe("iep");
     expect(iepPlanOfSubject("")).toBeNull();
+  });
+
+  it("الجدول الزمني في ملف الحالة يجمع حصص خطة لغتي وخطة الرياضيات ويُظهر التعارض", () => {
+    let state = setCaseValue(defaultState(), "s1", "iep", "grid.0.1", "غرفة المصادر");
+    state = setCaseValue(state, "s1", "iep-math", "grid.0.1", "داخل الفصل");
+    state = setCaseValue(state, "s1", "iep-math", "grid.4.6", "غرفة المصادر");
+    const table = studentTimetable(state.caseFiles["s1"] ?? {}, ["iep", "iep-math"], "grid", 5, 7);
+    expect(table).toHaveLength(5);
+    expect(table[0]).toHaveLength(7);
+    expect(table[0]?.[1]).toEqual([
+      { planId: "iep", text: "غرفة المصادر" },
+      { planId: "iep-math", text: "داخل الفصل" },
+    ]);
+    expect(table[4]?.[6]).toEqual([{ planId: "iep-math", text: "غرفة المصادر" }]);
+    expect(table[2]?.[3]).toEqual([]);
+    // طالبة أخرى لا ترى شيئاً من هذا الجدول
+    expect(studentTimetable(state.caseFiles["s2"] ?? {}, ["iep", "iep-math"], "grid", 5, 7).flat(2)).toEqual([]);
   });
 });

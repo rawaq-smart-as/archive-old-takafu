@@ -836,3 +836,29 @@ export function iepPlanOfSubject(subject: string): "iep" | "iep-math" | null {
   if (/لغتي|لغة|عربي|قراءة|إملاء|املاء/.test(text)) return "iep";
   return null;
 }
+
+export interface TimetableEntry {
+  planId: string;
+  text: string;
+}
+
+/**
+ * الجدول الزمني الموحّد للطالبة: يجمع جداول حصص خطط المواد في شبكة واحدة (يوم × حصة).
+ * الخانة التي فيها أكثر من مادة تعارض تراه المعلمة وتقرر فيه.
+ */
+export function studentTimetable(
+  caseFile: Record<string, Record<string, string>>,
+  planIds: readonly string[],
+  gridId: string,
+  days: number,
+  periods: number,
+): TimetableEntry[][][] {
+  return Array.from({ length: days }, (_, day) =>
+    Array.from({ length: periods }, (_, period) =>
+      planIds.flatMap((planId) => {
+        const text = (caseFile[planId]?.[tableKey(gridId, day, period)] ?? "").trim();
+        return text ? [{ planId, text }] : [];
+      }),
+    ),
+  );
+}

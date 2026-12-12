@@ -471,6 +471,7 @@ function Workspace({
   const [preview, setPreview] = useState(false);
   const [caseForm, setCaseForm] = useState<string | null>(null);
   const [iepPlan, setIepPlan] = useState("iep");
+  const [iepStep, setIepStep] = useState<string | null>(null);
   const [zoom, setZoom] = useState(100);
   const [board, setBoard] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -805,8 +806,9 @@ function Workspace({
             <CaseFile
               key={`${student.id}-${caseForm ?? ""}`}
               initialFormId={caseForm}
-              onOpenWizard={(formId) => {
+              onOpenWizard={(formId, stepId) => {
                 setIepPlan(formId);
+                setIepStep(stepId ?? null);
                 onView("iep");
               }}
               student={student}
@@ -825,10 +827,15 @@ function Workspace({
 
           {!preview && view === "iep" && (
             <IepWizard
-              key={`iep-${student.id}-${iepPlan}`}
+              key={`iep-${student.id}-${iepPlan}-${iepStep ?? ""}`}
+              initialStep={iepStep}
+              caseFile={caseData}
               student={student}
               formId={iepPlan}
-              onPlan={setIepPlan}
+              onPlan={(id) => {
+                setIepPlan(id);
+                setIepStep(null);
+              }}
               values={caseData[iepPlan] ?? {}}
               files={state.attachments[student.id] ?? {}}
               approval={planApproval(state, student.id).status}

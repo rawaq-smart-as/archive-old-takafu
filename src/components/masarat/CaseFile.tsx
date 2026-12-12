@@ -3,9 +3,18 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { CASE_FORMS, CASE_SOURCES, YASEER_NOTES, isIepForm } from "@/lib/masarat/caseForms";
+import {
+  CASE_FORMS,
+  CASE_SOURCES,
+  DAY_PERIODS,
+  IEP_GRID_ID,
+  IEP_PLANS,
+  SCHOOL_DAYS,
+  YASEER_NOTES,
+  isIepForm,
+} from "@/lib/masarat/caseForms";
 import type { CaseField, CaseForm } from "@/lib/masarat/caseForms";
-import { tableKey } from "@/lib/masarat/logic";
+import { studentTimetable, tableKey } from "@/lib/masarat/logic";
 import type { Attachment, IepReader, Student } from "@/lib/masarat/types";
 import { cn } from "@/lib/utils";
 
@@ -69,7 +78,9 @@ export function FieldInput({
           <table className="w-full min-w-[36rem] border-collapse text-sm">
             <thead>
               <tr className="bg-muted">
-                <th className="w-10 p-2 text-center">م</th>
+                <th className={cn("p-2 text-center", !field.rowLabels && "w-10")}>
+                  {field.rowLabels ? "اليوم" : "م"}
+                </th>
                 {field.columns.map((col) => (
                   <th key={col} className="p-2 text-start font-bold">
                     {col}
@@ -80,13 +91,23 @@ export function FieldInput({
             <tbody>
               {Array.from({ length: field.rows }, (_, r) => (
                 <tr key={r} className="border-t">
-                  <td className="p-1 text-center text-muted-foreground">{r + 1}</td>
+                  {field.rowLabels ? (
+                    <th scope="row" className="whitespace-nowrap p-2 text-start font-bold">
+                      {field.rowLabels[r] ?? r + 1}
+                    </th>
+                  ) : (
+                    <td className="p-1 text-center text-muted-foreground">{r + 1}</td>
+                  )}
                   {field.columns.map((col, ci) => {
                     const key = tableKey(field.id, r, ci);
                     return (
                       <td key={col} className="p-1">
                         <Input
-                          aria-label={`${field.label} — ${col} — صف ${r + 1}`}
+                          aria-label={
+                            field.rowLabels
+                              ? `${field.rowLabels[r] ?? ""} — ${col}`
+                              : `${field.label} — ${col} — صف ${r + 1}`
+                          }
                           value={values[key] ?? ""}
                           onChange={(e) => onChange(key, e.target.value)}
                           className="h-9"
@@ -128,6 +149,86 @@ export function FieldInput({
   );
 }
 
+/** الجدول الزمني الموحّد للطالبة: يُبنى من جدول حصص كل مادة في خطتها الفردية، ولا يُحرَّر هنا. */
+export function Timetable({
+  data,
+  onOpenPlan,
+}: {
+  data: CaseFileData;
+  onOpenPlan?: ((formId: string) => void) | undefined;
+}) {
+  const planIds = IEP_PLANS.map((plan) => plan.formId);
+  const table = studentTimetable(data, planIds, IEP_GRID_ID, SCHOOL_DAYS.length, DAY_PERIODS);
+  const cells = table.flat();
+  const filled = cells.filter((cell) => cell.length > 0).length;
+  const clashes = cells.filter((cell) => cell.length > 1).length;
+  const plan = (id: string) => IEP_PLANS.find((item) => item.formId === id);
+  return (
+    <div className="rounded-2xl border bg-background p-4">
+      <h3 className="text-lg font-extrabold">🗓️ الجدول الزمني للطالبة</h3>
+      <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+        يجمع تلقائياً جدول حصص كل مادة من خطتها الفردية · {filled} حصة في الأسبوع. للتعديل افتحي جدول
+        حصص المادة.
+      </p>
+      {onOpenPlan && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {IEP_PLANS.map((item) => (
+            <Button key={item.formId} size="sm" variant="outline" onClick={() => onOpenPlan(item.formId)}>
+              <span aria-hidden="true">{item.icon}</span> جدول حصص {item.label}
+            </Button>
+          ))}
+        </div>
+      )}
+      {clashes > 0 && (
+        <p role="alert" className="mt-2 rounded-xl bg-accent px-3 py-2 text-sm font-bold text-accent-foreground">
+          ⚠ {clashes} حصة فيها المادتان في الوقت نفسه. راجعي جدول إحدى المادتين.
+        </p>
+      )}
+      {filled === 0 ? (
+        <p className="mt-3 rounded-xl bg-muted px-3 py-2 text-sm">
+          لم تُكتب حصص بعد. اكتبيها في «الخطة الفردية» ← الخطوة 4 «جدول الحصص» لكل مادة.
+        </p>
+      ) : (
+        <div className="mt-3 overflow-x-auto rounded-xl border">
+          <table className="w-full min-w-[40rem] border-collapse text-sm" aria-label="الجدول الزمني للطالبة">
+            <thead>
+              <tr className="bg-muted">
+                <th className="p-2 text-start">اليوم</th>
+                {Array.from({ length: DAY_PERIODS }, (_, i) => (
+                  <th key={i} className="p-2 text-start font-bold">
+                    الحصة {i + 1}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {table.map((row, day) => (
+                <tr key={day} className="border-t align-top">
+                  <th scope="row" className="whitespace-nowrap p-2 text-start font-bold">
+                    {SCHOOL_DAYS[day]}
+                  </th>
+                  {row.map((cell, period) => (
+                    <td key={period} className={cn("p-1.5", cell.length > 1 && "bg-accent")}>
+                      {cell.map((entry) => (
+                        <p key={entry.planId} className="mb-1 rounded-lg bg-primary-soft px-1.5 py-1 leading-snug last:mb-0">
+                          <span className="block text-xs font-bold text-primary">
+                            <span aria-hidden="true">{plan(entry.planId)?.icon}</span> {plan(entry.planId)?.label}
+                          </span>
+                          {entry.text}
+                        </p>
+                      ))}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function CaseFile({
   student,
   data,
@@ -153,7 +254,7 @@ export function CaseFile({
   onApplyIep: (formId: string, values: Record<string, string>) => void;
   /** نموذج يُفتح مباشرة عند القدوم من «الخطة الفردية» */
   initialFormId?: string | null | undefined;
-  onOpenWizard?: ((formId: string) => void) | undefined;
+  onOpenWizard?: ((formId: string, stepId?: string) => void) | undefined;
 }) {
   const [open, setOpen] = useState(Boolean(initialFormId));
   const [formId, setFormId] = useState<string | null>(initialFormId ?? null);
@@ -202,6 +303,11 @@ export function CaseFile({
               </button>
             ))}
           </div>
+
+          <Timetable
+            data={data}
+            onOpenPlan={onOpenWizard ? (id) => onOpenWizard(id, "schedule") : undefined}
+          />
 
           {form && (
             <div className="rounded-2xl border bg-background p-4">
@@ -373,7 +479,7 @@ export function CaseReport({
                     <table>
                       <thead>
                         <tr>
-                          <th>م</th>
+                          <th>{field.rowLabels ? "اليوم" : "م"}</th>
                           {field.columns.map((col) => (
                             <th key={col}>{col}</th>
                           ))}
@@ -382,7 +488,7 @@ export function CaseReport({
                       <tbody>
                         {Array.from({ length: field.rows }, (_, r) => (
                           <tr key={r}>
-                            <td>{r + 1}</td>
+                            <td>{field.rowLabels?.[r] ?? r + 1}</td>
                             {field.columns.map((col, ci) => (
                               <td key={col}>{values[tableKey(field.id, r, ci)] ?? "\u00a0"}</td>
                             ))}

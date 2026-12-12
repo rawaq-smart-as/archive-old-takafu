@@ -8,7 +8,7 @@ import type { Attachment, IepReader, Student } from "@/lib/masarat/types";
 import { cn } from "@/lib/utils";
 
 import { Attachments } from "./Attachments";
-import { FieldInput } from "./CaseFile";
+import { FieldInput, Timetable } from "./CaseFile";
 import { Section } from "./parts";
 import { SmartIepImport } from "./SmartIepImport";
 
@@ -34,9 +34,11 @@ function Preview({ fields, values }: { fields: CaseField[]; values: Values }) {
           );
         }
         if (field.kind === "table") {
-          const rows = Array.from({ length: field.rows }, (_, r) =>
-            field.columns.map((_, c) => values[tableKey(field.id, r, c)] ?? ""),
-          ).filter((row) => row.some((cell) => cell.trim() !== ""));
+          const labels = field.rowLabels;
+          const rows = Array.from({ length: field.rows }, (_, r) => ({
+            label: labels?.[r],
+            cells: field.columns.map((_, c) => values[tableKey(field.id, r, c)] ?? ""),
+          })).filter((row) => row.cells.some((cell) => cell.trim() !== ""));
           return (
             <div key={i} className="min-w-0">
               <p className="font-bold">{field.label}</p>
@@ -47,6 +49,7 @@ function Preview({ fields, values }: { fields: CaseField[]; values: Values }) {
                   <table className="w-full min-w-[32rem] border-collapse text-sm">
                     <thead>
                       <tr className="bg-muted">
+                        {labels && <th className="p-2 text-start font-bold">اليوم</th>}
                         {field.columns.map((col) => (
                           <th key={col} className="p-2 text-start font-bold">
                             {col}
@@ -57,7 +60,8 @@ function Preview({ fields, values }: { fields: CaseField[]; values: Values }) {
                     <tbody>
                       {rows.map((row, r) => (
                         <tr key={r} className="border-t align-top">
-                          {row.map((cell, c) => (
+                          {labels && <th scope="row" className="whitespace-nowrap p-2 text-start">{row.label}</th>}
+                          {row.cells.map((cell, c) => (
                             <td key={c} className="p-2">
                               {cell}
                             </td>
@@ -88,6 +92,8 @@ export function IepWizard({
   student,
   formId,
   onPlan,
+  initialStep,
+  caseFile,
   values,
   files,
   approval,
@@ -104,6 +110,10 @@ export function IepWizard({
   /** خطة المادة المفتوحة: نموذج (9) للغتي أو للرياضيات */
   formId: string;
   onPlan: (formId: string) => void;
+  /** خطوة تُفتح مباشرة عند القدوم من ملف الحالة */
+  initialStep?: string | null | undefined;
+  /** ملف حالة الطالبة كله، لعرض جدولها الزمني الموحّد */
+  caseFile: Record<string, Values>;
   /** قيم نموذج (9) لهذه المادة في ملف حالة الطالبة */
   values: Values;
   /** مرفقات PDF لكل موضع في ملف هذه الطالبة */
@@ -119,7 +129,9 @@ export function IepWizard({
   onOpenForm: (formId: string) => void;
   onOpenApproval: () => void;
 }) {
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(() =>
+    Math.max(0, IEP_STEPS.findIndex((item) => item.id === initialStep)),
+  );
   const step = IEP_STEPS[index];
   if (!FORM || !step) return null;
 
@@ -273,6 +285,12 @@ export function IepWizard({
             );
           })}
         </div>
+
+        {step.id === "schedule" && (
+          <div className="mt-4">
+            <Timetable data={caseFile} />
+          </div>
+        )}
 
         {last && (
           <div className="mt-5 space-y-3 border-t pt-4">

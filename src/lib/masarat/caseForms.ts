@@ -8,7 +8,15 @@ export type CaseField =
   | { kind: "note"; text: string }
   | { kind: "text" | "area" | "date"; id: string; label: string }
   | { kind: "choice"; id: string; label: string; options: string[] }
-  | { kind: "table"; id: string; label: string; columns: string[]; rows: number };
+  | {
+      kind: "table";
+      id: string;
+      label: string;
+      columns: string[];
+      rows: number;
+      /** عناوين ثابتة للصفوف (مثل أيام الأسبوع) بدل الترقيم */
+      rowLabels?: string[];
+    };
 
 export interface CaseForm {
   id: string;
@@ -39,6 +47,12 @@ const tb = (id: string, label: string, columns: string[], rows: number): CaseFie
 });
 
 const YES_NO = ["نعم", "لا"];
+
+export const SCHOOL_DAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس"];
+export const DAY_PERIODS = 7;
+/** شبكة حصص المادة داخل خطتها؛ منها يُبنى الجدول الزمني الموحّد في ملف الحالة. */
+export const IEP_GRID_ID = "grid";
+const PERIOD_NAMES = Array.from({ length: DAY_PERIODS }, (_, i) => `الحصة ${i + 1}`);
 const TEAM = ["الاسم", "المسمى الوظيفي"];
 
 const BASE_FORMS: CaseForm[] = [
@@ -241,6 +255,14 @@ const BASE_FORMS: CaseForm[] = [
       ]),
       c("place", "البدائل المكانية", ["غرفة المصادر", "الفصل", "مشترك", "أخرى"]),
       tb("schedule", "الحصص المدرسية", ["اليوم", "الحصص والمواد"], 5),
+      {
+        kind: "table",
+        id: IEP_GRID_ID,
+        label: "جدول حصص هذه المادة في الأسبوع (اكتبي في حصتها المكان أو النشاط)",
+        columns: PERIOD_NAMES,
+        rows: SCHOOL_DAYS.length,
+        rowLabels: SCHOOL_DAYS,
+      },
       h("رابعاً: التشخيص الرسمي وغير الرسمي"),
       tb("tests", "المقاييس والاختبارات المستخدمة", ["مسمى المقياس / الاختبار", "نوعه (رسمي / غير رسمي)", "النتائج"], 5),
       h("خامساً: مستوى أداء الطالبة الحالي"),
@@ -443,8 +465,8 @@ export const IEP_STEPS: IepStep[] = [
     title: "جدول الحصص",
     icon: "🗓️",
     part: "ثالثاً: جدول الطالبة",
-    hint: "عدد حصص البرنامج في الأسبوع ونوع التدريس ومكانه، وحصص كل يوم من الأحد إلى الخميس.",
-    fields: ["periods", "teaching", "place", "schedule"],
+    hint: "عدد حصص البرنامج في الأسبوع ونوع التدريس ومكانه، ثم جدول حصص هذه المادة. يجتمع مع جدول المادة الأخرى في الجدول الزمني بملف الحالة.",
+    fields: ["periods", "teaching", "place", "schedule", "grid"],
     related: ["weeks", "daily"],
   },
   {
