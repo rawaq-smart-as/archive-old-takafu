@@ -148,28 +148,50 @@ function ImportStudentButton({
     setError(null);
     setBusy(true);
     try {
-      const file = parseStudentFile(JSON.parse(await source.text()));
+      let raw: unknown;
+      try {
+        raw = JSON.parse((await source.text()).replace(/^\uFEFF/, ""));
+      } catch {
+        setError(
+          /\.pdf$/i.test(source.name)
+            ? "اخترتِ ملف PDF. اختاري هنا ملف الطالبة الذي ينتهي اسمه بـ json، أما ملفات PDF فتُرفق من زر «إرفاق PDF» داخل ملف الحالة."
+            : `الملف «${source.name}» ليس ملف طالبة. اختاري الملف الذي ينتهي اسمه بـ json كما نزّلتِه دون تعديل.`,
+        );
+        return;
+      }
+      const file = parseStudentFile(raw);
       if (!file) {
         setError("هذا ليس ملف طالبة صالحاً للمنصة.");
         return;
       }
       const stamp = Date.now().toString(36);
       const attachments: { slot: string; attachment: Attachment }[] = [];
+      let skipped = 0;
       for (const [i, item] of file.files.entries()) {
-        const bytes = Uint8Array.from(atob(item.data), (ch) => ch.charCodeAt(0));
-        const id = `f-${stamp}-${i}`;
-        await saveFile(id, new Blob([bytes], { type: "application/pdf" }));
-        attachments.push({
-          slot: item.slot,
-          attachment: { id, name: item.name, size: bytes.length, addedAt: new Date().toISOString() },
-        });
+        // تعذّر حفظ مرفق لا يمنع إدخال بيانات النماذج نفسها.
+        try {
+          const bytes = Uint8Array.from(atob(item.data), (ch) => ch.charCodeAt(0));
+          const id = `f-${stamp}-${i}`;
+          await saveFile(id, new Blob([bytes], { type: "application/pdf" }));
+          attachments.push({
+            slot: item.slot,
+            attachment: { id, name: item.name, size: bytes.length, addedAt: new Date().toISOString() },
+          });
+        } catch (cause) {
+          console.error("masarat import: attachment not saved", cause);
+          skipped += 1;
+        }
       }
       onImport(
         (state) => applyStudentFile(state, file, `s-${stamp}`, attachments).state,
-        `تم استيراد ملف ${file.student.name}: افتحي ملف الحالة وملف الخطط لمراجعته.`,
+        `تم استيراد ملف ${file.student.name}: افتحي ملف الحالة وملف الخطط لمراجعته.` +
+          (skipped > 0
+            ? " تعذّر حفظ ملف PDF المرفق على هذا المتصفح؛ أرفقيه من زر «إرفاق PDF»."
+            : ""),
       );
-    } catch {
-      setError("تعذّرت قراءة الملف. تأكدي أنه ملف الطالبة الذي نزّلتِه.");
+    } catch (cause) {
+      console.error("masarat import failed", cause);
+      setError("تعذّر إدخال الملف في المنصة. حدّثي الصفحة ثم أعيدي المحاولة.");
     } finally {
       setBusy(false);
     }
