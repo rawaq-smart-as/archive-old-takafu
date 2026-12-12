@@ -9,6 +9,7 @@ import {
   emptyRecord,
   equityIndex,
   growth,
+  iepSuggestionValues,
   indexStatus,
   addAttachment,
   addPlanEntry,
@@ -18,13 +19,15 @@ import {
   pdfProblem,
   keepFinalDiacritics,
   parseScore,
+  mergeCaseValues,
   studentPlans,
   planInputProblem,
+  redactStudentIdentifiers,
   recordKey,
   setCaseValue,
 } from "@/lib/masarat/logic";
 import { defaultState } from "@/lib/masarat/store";
-import type { AppState, Lesson, Student } from "@/lib/masarat/types";
+import type { AppState, IepSuggestion, Lesson, Student } from "@/lib/masarat/types";
 
 const student: Student = { id: "s1", name: "سارة", grade: "ثاني متوسط" };
 const lessons = lessonsFor([], student.id);
@@ -217,5 +220,46 @@ describe("استيراد ملف طالبة", () => {
     expect(result.created).toBe(false);
     expect(result.state.students).toHaveLength(1);
     expect(result.state.caseFiles["s9"]?.["iep"]).toEqual({ needs: "الإملاء", strengths: "هادئة" });
+  });
+});
+
+describe("الوكيل الذكي للبرنامج التربوي الفردي", () => {
+  it("يحجب اسم الطالبة وأرقام هويتها قبل إرسال النص", () => {
+    const text = redactStudentIdentifiers(
+      "اسم الطالبة: نورة أحمد\nنورة أحمد تحتاج إلى تدريب.\nالهوية ١٢٣٤٥٦٧٨٩",
+      "نورة أحمد",
+    );
+    expect(text).not.toContain("نورة");
+    expect(text).not.toContain("أحمد");
+    expect(text).not.toContain("١٢٣٤٥٦٧٨٩");
+    expect(text).toContain("تحتاج إلى تدريب");
+  });
+
+  const suggestion: IepSuggestion = {
+    birth: "15/5/1448هـ", year: "1448هـ", term: "الأول", evalDate: "", reEvalDate: "", editDate: "",
+    type: "ذكاء حدّي (برنامج يسير)", history: "", periods: "5", teaching: "تدريس استراتيجي",
+    place: "غرفة المصادر", subject: "لغتي الخالدة", strengths: "تستجيب للتعليمات",
+    needs: "الألف اللينة", longGoal: "إتقان المهارات", adaptCurriculum: "", adaptHomework: "",
+    adaptExams: "", notes: "",
+    team: [{ name: "نورة أحمد", role: "طالبة" }, { name: "عذاء الحارثي", role: "معلمة صعوبات" }],
+    schedule: [{ day: "الأحد", periods: "الحصة ٣: لغتي" }], tests: [],
+    goals: [{ short: "تمييز الألف اللينة", instructional: "كتابة خمس كلمات", start: "", end: "" }],
+    support: [], consult: [],
+  };
+
+  it("يرتب الحقول والجداول ويستبعد صف الطالبة والتاريخ غير الميلادي", () => {
+    const values = iepSuggestionValues(suggestion, "نورة أحمد");
+    expect(values["strengths"]).toBe("تستجيب للتعليمات");
+    expect(values["goals.0.0"]).toBe("تمييز الألف اللينة");
+    expect(values["team.0.0"]).toBe("عذاء الحارثي");
+    expect(values["team.1.0"]).toBeUndefined();
+    expect(values["birth"]).toBeUndefined();
+    expect(Object.values(values).join(" ")).not.toContain("نورة");
+  });
+
+  it("يحفظ القيم التي راجعتها المعلمة دون حذف بقية الحقول", () => {
+    const base = setCaseValue(defaultState(), "s1", "iep", "notes", "ملاحظة سابقة");
+    const state = mergeCaseValues(base, "s1", "iep", { strengths: "دافعية للتعلم" });
+    expect(caseValues(state, "s1", "iep")).toEqual({ notes: "ملاحظة سابقة", strengths: "دافعية للتعلم" });
   });
 });

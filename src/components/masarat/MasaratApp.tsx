@@ -29,6 +29,7 @@ import {
   emptyRecord,
   hijriDate,
   lessonGames,
+  mergeCaseValues,
   parseStudentFile,
   recordKey,
   removePlanEntry,
@@ -44,6 +45,7 @@ import type {
   AppState,
   Attachment,
   Grade,
+  IepReader,
   Lesson,
   LessonRecord,
   Planner,
@@ -321,7 +323,8 @@ function AddLessonDialog({
 export function MasaratApp({
   standalone = false,
   planner,
-}: { standalone?: boolean; planner?: Planner } = {}) {
+  iepReader,
+}: { standalone?: boolean; planner?: Planner; iepReader?: IepReader } = {}) {
   const { state, update, saveFailed } = useMasarat();
   if (!state) {
     return (
@@ -341,7 +344,13 @@ export function MasaratApp({
           أفرغي مساحة في المتصفح.
         </p>
       )}
-      <Workspace state={state} update={update} standalone={standalone} planner={planner} />
+      <Workspace
+        state={state}
+        update={update}
+        standalone={standalone}
+        planner={planner}
+        iepReader={iepReader}
+      />
     </>
   );
 }
@@ -351,11 +360,13 @@ function Workspace({
   update,
   standalone,
   planner,
+  iepReader,
 }: {
   state: AppState;
   update: (fn: (s: AppState) => AppState) => void;
   standalone: boolean;
   planner: Planner | undefined;
+  iepReader: IepReader | undefined;
 }) {
   const [preview, setPreview] = useState(false);
   const [zoom, setZoom] = useState(100);
@@ -643,6 +654,10 @@ function Workspace({
               files={state.attachments[student.id] ?? {}}
               onAttach={(formId, a) => update((s) => addAttachment(s, student.id, formId, a))}
               onDetach={(formId, id) => update((s) => removeAttachment(s, student.id, formId, id))}
+              iepReader={iepReader}
+              onApplyIep={(values) =>
+                update((s) => mergeCaseValues(s, student.id, "iep", values))
+              }
             />
           )}
 

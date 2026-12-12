@@ -1,0 +1,196 @@
+import { FileSearch, Save, Sparkles } from "lucide-react";
+import { useRef, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { CASE_FORMS } from "@/lib/masarat/caseForms";
+import {
+  MAX_PDF_MB,
+  iepSuggestionValues,
+  pdfProblem,
+  redactStudentIdentifiers,
+} from "@/lib/masarat/logic";
+import type { IepReader, Student } from "@/lib/masarat/types";
+
+const IEP = CASE_FORMS.find((form) => form.id === "iep");
+
+function fieldLabel(key: string): string {
+  if (!IEP) return key;
+  for (const field of IEP.fields) {
+    if ("id" in field && field.id === key) return field.label;
+    if (field.kind === "table") {
+      const match = new RegExp(`^${field.id}\\.(\\d+)\\.(\\d+)$`).exec(key);
+      const row = Number(match?.[1]);
+      const column = Number(match?.[2]);
+      if (match && Number.isInteger(row) && Number.isInteger(column)) {
+        return `${field.label} — ${field.columns[column] ?? "حقل"} — صف ${row + 1}`;
+      }
+    }
+  }
+  return key;
+}
+
+/** يستخرج النص محلياً من PDF؛ لا يغادر الجهاز سوى النص بعد حجب اسم الطالبة وهويتها. */
+async function extractPdfText(file: File): Promise<string> {
+  const [{ getDocument, GlobalWorkerOptions }, workerModule] = await Promise.all([
+    import("pdfjs-dist"),
+    import("pdfjs-dist/build/pdf.worker.min.mjs?raw"),
+  ]);
+  const workerUrl = URL.createObjectURL(
+    new Blob([workerModule.default], { type: "text/javascript" }),
+  );
+  GlobalWorkerOptions.workerSrc = workerUrl;
+  let loadingTask: import("pdfjs-dist").PDFDocumentLoadingTask | null = null;
+  try {
+    loadingTask = getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
+    const document = await loadingTask.promise;
+    if (document.numPages > 40) throw new Error("too-many-pages");
+    const pages: string[] = [];
+    for (let number = 1; number <= document.numPages; number += 1) {
+      const page = await document.getPage(number);
+      const content = await page.getTextContent();
+      let text = "";
+      for (const item of content.items) {
+        if (!("str" in item)) continue;
+        text += item.str;
+        text += item.hasEOL ? "\n" : " ";
+      }
+      pages.push(text);
+    }
+    return pages.join("\n\n");
+  } finally {
+    if (loadingTask) await loadingTask.destroy();
+    URL.revokeObjectURL(workerUrl);
+  }
+}
+
+export function SmartIepImport({
+  student,
+  reader,
+  onApply,
+}: {
+  student: Student;
+  reader: IepReader;
+  onApply: (values: Record<string, string>) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState<"pdf" | "ai" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [fileName, setFileName] = useState("");
+  const [suggested, setSuggested] = useState<Record<string, string> | null>(null);
+
+  const read = async (file: File) => {
+    const problem = pdfProblem(file);
+    if (problem) {
+      setError(problem === "type" ? "اختاري ملف PDF." : `الملف أكبر من ${MAX_PDF_MB} ميغابايت.`);
+      return;
+    }
+    setBusy("pdf");
+    setError(null);
+    setMessage(null);
+    setSuggested(null);
+    try {
+      let text: string;
+      try {
+        text = await extractPdfText(file);
+      } catch (cause) {
+        console.error("IEP PDF text extraction failed", cause);
+        setError("تعذّر قراءة نص هذا الملف. إن كان صوراً ممسوحة ضوئياً فاستخدمي ملف الطالبة الجاهز أو عبّئي الحقول يدوياً.");
+        return;
+      }
+      const redacted = redactStudentIdentifiers(text, student.name).trim();
+      if (redacted.length < 100) {
+        setError("لم أجد نصاً كافياً في ملف PDF. جرّبي نسخة نصية أو استخدمي ملف الطالبة الجاهز.");
+        return;
+      }
+      if (redacted.length > 60_000) {
+        setError("نص الخطة طويل جداً للقراءة الذكية. استخدمي ملف الطالبة الجاهز أو عبّئي الحقول يدوياً.");
+        return;
+      }
+      setBusy("ai");
+      const result = await reader(redacted);
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      const values = iepSuggestionValues(result.suggestion, student.name);
+      if (Object.keys(values).length === 0) {
+        setError("لم يجد الوكيل حقولاً واضحة لنموذج البرنامج التربوي الفردي.");
+        return;
+      }
+      setFileName(file.name);
+      setSuggested(values);
+    } catch {
+      setError("تعذّر الاتصال بالوكيل. تأكدي من الإنترنت ثم أعيدي المحاولة.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="mb-4 rounded-2xl border-2 border-primary/25 bg-primary-soft p-4">
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+        <div>
+          <h4 className="flex items-center gap-2 font-extrabold">
+            <Sparkles className="size-5 text-primary" aria-hidden="true" />
+            الوكيل الذكي لتعبئة البرنامج من PDF
+          </h4>
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+            اختاري خطة {student.name}، فيرتّب الوكيل محتواها هنا. يقرأ النص على جهازكِ ويحجب اسمها
+            وأرقام هويتها قبل الإرسال، ولا يحفظ شيئاً قبل مراجعتكِ.
+          </p>
+        </div>
+        <input
+          ref={input}
+          type="file"
+          accept="application/pdf,.pdf"
+          className="sr-only"
+          aria-label="اختيار خطة PDF للوكيل الذكي"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file) void read(file);
+          }}
+        />
+        <Button disabled={busy !== null} onClick={() => input.current?.click()}>
+          <FileSearch aria-hidden="true" />
+          {busy === "pdf" ? "جارٍ قراءة PDF…" : busy === "ai" ? "جارٍ ترتيب الخطة…" : "قراءة خطة PDF"}
+        </Button>
+      </div>
+      {error && <p role="alert" className="mt-3 text-sm font-bold text-destructive">{error}</p>}
+      {message && <p role="status" className="mt-3 text-sm font-bold text-primary">{message}</p>}
+      {suggested && (
+        <div className="mt-4 rounded-xl border bg-background p-3">
+          <p className="font-bold">راجعي {Object.keys(suggested).length} قيمة مستخرجة من «{fileName}»</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            الحفظ يملأ الحقول الظاهرة أدناه ويستبدل قيمها الحالية إن وجدت، ويمكنك تعديلها بعد الحفظ.
+          </p>
+          <details className="mt-2" open>
+            <summary className="cursor-pointer font-bold text-primary">الحقول المقترحة</summary>
+            <dl className="mt-2 max-h-80 space-y-2 overflow-y-auto rounded-lg bg-muted p-3">
+              {Object.entries(suggested).map(([key, value]) => (
+                <div key={key} className="border-b pb-2 last:border-0">
+                  <dt className="text-xs font-bold text-muted-foreground">{fieldLabel(key)}</dt>
+                  <dd className="whitespace-pre-wrap text-sm leading-relaxed">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button
+              onClick={() => {
+                onApply(suggested);
+                setSuggested(null);
+                setMessage("حُفظت الخطة في نموذج البرنامج التربوي الفردي. راجعي الحقول وعدّلي ما يلزم.");
+              }}
+            >
+              <Save aria-hidden="true" />
+              حفظ في النموذج
+            </Button>
+            <Button variant="outline" onClick={() => setSuggested(null)}>إلغاء المقترح</Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

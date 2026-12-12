@@ -9,6 +9,7 @@ import type {
   OrderGame,
   PlanEntry,
   PlanInput,
+  IepSuggestion,
   StudentFile,
   StudentPlans,
   QuizQuestion,
@@ -353,6 +354,25 @@ export function setCaseValue(
   };
 }
 
+/** يدمج مجموعة قيم راجعتها المعلمة في نموذج واحد دون حذف بقية حقوله. */
+export function mergeCaseValues(
+  state: AppState,
+  studentId: string,
+  formId: string,
+  values: Record<string, string>,
+): AppState {
+  const file = state.caseFiles[studentId] ?? {};
+  const current = file[formId] ?? {};
+  const merged = { ...current };
+  for (const [key, value] of Object.entries(values)) {
+    if (value.trim()) merged[key] = value;
+  }
+  return {
+    ...state,
+    caseFiles: { ...state.caseFiles, [studentId]: { ...file, [formId]: merged } },
+  };
+}
+
 export function tableKey(fieldId: string, row: number, column: number): string {
   return `${fieldId}.${row}.${column}`;
 }
@@ -522,4 +542,101 @@ export function applyStudentFile(
     next = addAttachment(next, studentId, slot, attachment);
   }
   return { state: next, studentId, created: !existing };
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** يحجب اسم الطالبة وأرقام الهوية والتواصل قبل إرسال نص الخطة إلى النموذج. */
+export function redactStudentIdentifiers(text: string, studentName: string): string {
+  let clean = text
+    .normalize("NFKC")
+    .replace(/\u0000/g, "")
+    .split("\n")
+    .map((line) =>
+      /اسم\s+الطالبة|اسمها|رقم\s+(الهوية|السجل)|السجل\s+المدني|هوية\s+الطالبة/.test(line)
+        ? "[بيانات تعريف الطالبة محجوبة]"
+        : line,
+    )
+    .join("\n");
+  const names = [studentName.trim(), ...studentName.trim().split(/\s+/)]
+    .filter((name) => name.length >= 3)
+    .sort((a, b) => b.length - a.length);
+  for (const name of new Set(names)) {
+    clean = clean.replace(new RegExp(escapeRegExp(name), "g"), "[اسم الطالبة]");
+  }
+  clean = clean.replace(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g, "[بريد محجوب]");
+  clean = clean.replace(/[0-9٠-٩]{5,}/g, "[رقم محجوب]");
+  return clean;
+}
+
+const IEP_TEXT_FIELDS = [
+  "year",
+  "term",
+  "history",
+  "periods",
+  "subject",
+  "strengths",
+  "needs",
+  "longGoal",
+  "adaptCurriculum",
+  "adaptHomework",
+  "adaptExams",
+  "notes",
+] as const;
+const IEP_DATE_FIELDS = ["birth", "evalDate", "reEvalDate", "editDate"] as const;
+const IEP_CHOICES: Record<"type" | "teaching" | "place", string[]> = {
+  type: ["صعوبات التعلم", "ذكاء حدّي (برنامج يسير)", "إعاقة أخرى"],
+  teaching: ["فردي", "مجموعة", "تدريس أكاديمي", "تدريس استراتيجي", "تدريس تشاركي", "تدريب الأقران"],
+  place: ["غرفة المصادر", "الفصل", "مشترك", "أخرى"],
+};
+
+/** يحوّل مسودة الوكيل إلى حقول النموذج المعروفة فقط، ولا يعيد اسم الطالبة إلى فريق العمل. */
+export function iepSuggestionValues(
+  suggestion: IepSuggestion,
+  studentName: string,
+): Record<string, string> {
+  const values: Record<string, string> = {};
+  const clean = (value: string) =>
+    redactStudentIdentifiers(value, studentName)
+      .replace(/\[اسم الطالبة\]|\[بيانات تعريف الطالبة محجوبة\]/g, "")
+      .trim()
+      .slice(0, 6000);
+  const put = (key: string, value: string) => {
+    const next = clean(value);
+    if (next) values[key] = next;
+  };
+  for (const key of IEP_TEXT_FIELDS) put(key, suggestion[key]);
+  for (const key of IEP_DATE_FIELDS) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(suggestion[key])) put(key, suggestion[key]);
+  }
+  for (const key of ["type", "teaching", "place"] as const) {
+    if (IEP_CHOICES[key].includes(suggestion[key])) put(key, suggestion[key]);
+  }
+
+  const rows = (
+    table: string,
+    source: string[][],
+    columns: number,
+    options: { skipStudent?: boolean } = {},
+  ) => {
+    const kept = options.skipStudent
+      ? source.filter((row) => !row.some((cell) => /(^|\s)طالبة(\s|$)/.test(cell)))
+      : source;
+    kept.slice(0, table === "goals" ? 12 : 7).forEach((row, r) => {
+      row.slice(0, columns).forEach((cell, c) => put(tableKey(table, r, c), cell));
+    });
+  };
+  rows("team", suggestion.team.map((x) => [x.name, x.role]), 2, { skipStudent: true });
+  rows("schedule", suggestion.schedule.map((x) => [x.day, x.periods]), 2);
+  rows("tests", suggestion.tests.map((x) => [x.name, x.type, x.results]), 3);
+  rows("goals", suggestion.goals.map((x) => [x.short, x.instructional, x.start, x.end]), 4);
+  rows(
+    "support",
+    suggestion.support.map((x) => [x.type, x.longGoal, x.shortGoal, x.start, x.end, x.responsible]),
+    6,
+  );
+  rows("consult", suggestion.consult.map((x) => [x.date, x.audience, x.activity, x.outcomes]), 4);
+  return values;
 }

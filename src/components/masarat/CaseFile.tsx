@@ -6,11 +6,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { CASE_FORMS, CASE_SOURCES, YASEER_NOTES } from "@/lib/masarat/caseForms";
 import type { CaseField, CaseForm } from "@/lib/masarat/caseForms";
 import { tableKey } from "@/lib/masarat/logic";
-import type { Attachment, Student } from "@/lib/masarat/types";
+import type { Attachment, IepReader, Student } from "@/lib/masarat/types";
 import { cn } from "@/lib/utils";
 
 import { Attachments } from "./Attachments";
 import { Section } from "./parts";
+import { SmartIepImport } from "./SmartIepImport";
 
 type Values = Record<string, string>;
 type CaseFileData = Record<string, Values>;
@@ -135,6 +136,8 @@ export function CaseFile({
   onExport,
   onAttach,
   onDetach,
+  iepReader,
+  onApplyIep,
 }: {
   student: Student;
   data: CaseFileData;
@@ -144,6 +147,8 @@ export function CaseFile({
   onExport: (formIds: string[], mode: "pdf" | "word") => void;
   onAttach: (formId: string, attachment: Attachment) => void;
   onDetach: (formId: string, attachmentId: string) => void;
+  iepReader: IepReader | undefined;
+  onApplyIep: (values: Record<string, string>) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [formId, setFormId] = useState<string | null>(null);
@@ -213,6 +218,11 @@ export function CaseFile({
                   </Button>
                 </div>
               </div>
+              {form.id === "iep" && iepReader && (
+                <div className="mt-4">
+                  <SmartIepImport student={student} reader={iepReader} onApply={onApplyIep} />
+                </div>
+              )}
               <div className="mt-3">
                 <Attachments
                   key={form.id}

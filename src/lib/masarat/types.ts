@@ -148,6 +148,40 @@ export interface StudentFile {
 export type PlanResult = { ok: true; plan: InterventionPlan } | { ok: false; error: string };
 export type Planner = (input: PlanInput) => Promise<PlanResult>;
 
+/** مسودة البرنامج التربوي الفردي التي يستخرجها الوكيل من نص PDF بعد حجب هوية الطالبة. */
+export interface IepSuggestion {
+  birth: string;
+  year: string;
+  term: string;
+  evalDate: string;
+  reEvalDate: string;
+  editDate: string;
+  type: string;
+  history: string;
+  periods: string;
+  teaching: string;
+  place: string;
+  subject: string;
+  strengths: string;
+  needs: string;
+  longGoal: string;
+  adaptCurriculum: string;
+  adaptHomework: string;
+  adaptExams: string;
+  notes: string;
+  team: { name: string; role: string }[];
+  schedule: { day: string; periods: string }[];
+  tests: { name: string; type: string; results: string }[];
+  goals: { short: string; instructional: string; start: string; end: string }[];
+  support: { type: string; longGoal: string; shortGoal: string; start: string; end: string; responsible: string }[];
+  consult: { date: string; audience: string; activity: string; outcomes: string }[];
+}
+
+export type IepExtractionResult =
+  | { ok: true; suggestion: IepSuggestion }
+  | { ok: false; error: string };
+export type IepReader = (redactedText: string) => Promise<IepExtractionResult>;
+
 export interface AppState {
   students: Student[];
   activeStudentId: string | null;
