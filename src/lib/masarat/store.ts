@@ -1,8 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
 
-import type { AppState } from "./types";
+import type { AppState, ToolsState } from "./types";
 
 const KEY = "masarat-takafu-v1";
+
+export function defaultTools(): ToolsState {
+  return {
+    records: {},
+    checklist: null,
+    calendar: { start: "", end: "", holidays: [] },
+    survey: { ratings: [], notes: "", savedAt: null },
+    approvals: {},
+  };
+}
 
 export function defaultState(): AppState {
   return {
@@ -15,6 +25,7 @@ export function defaultState(): AppState {
     caseFiles: {},
     plans: {},
     attachments: {},
+    tools: defaultTools(),
   };
 }
 
@@ -24,7 +35,7 @@ function loadState(): AppState {
     if (!raw) return defaultState();
     const parsed = JSON.parse(raw) as Partial<AppState>;
     if (!Array.isArray(parsed.students) || parsed.students.length === 0) return defaultState();
-    return { ...defaultState(), ...parsed };
+    return { ...defaultState(), ...parsed, tools: { ...defaultTools(), ...(parsed.tools ?? {}) } };
   } catch {
     return defaultState();
   }

@@ -43,6 +43,8 @@ import {
   parseStudentNames,
 } from "@/lib/masarat/logic";
 import { useMasarat } from "@/lib/masarat/store";
+import { SECTIONS, isSectionId } from "@/lib/masarat/tools";
+import type { SectionId } from "@/lib/masarat/tools";
 import { GRADES, SUBJECTS } from "@/lib/masarat/types";
 import type {
   AppState,
@@ -61,9 +63,16 @@ import { CaseFile, CaseReport } from "./CaseFile";
 import { InterventionPlanCard, PlanReport } from "./InterventionPlan";
 import { ArView, Lab3D } from "./Lab";
 import { PdfStudentImport } from "./PdfStudentImport";
-import { ExplainCard, LinksGrid, ReadingCard, SpeechExamples, StrategyBloom } from "./LessonContent";
+import {
+  ExplainCard,
+  LinksGrid,
+  ReadingCard,
+  SpeechExamples,
+  StrategyBloom,
+} from "./LessonContent";
 import { AgentCard, ArchiveLog, IndexCard, MeasureCards, Report, WritingNotes } from "./Progress";
 import { Smartboard } from "./Smartboard";
+import { HomeCards, PlanApprovalCard, Rail, ToolView } from "./Tools";
 
 const SELECT_CLASS =
   "h-11 min-w-0 rounded-lg border border-input bg-background px-3 text-base font-medium";
@@ -121,7 +130,9 @@ function AddStudentDialog({
             const names = parseStudentNames(name, existing);
             if (names.length === 0) {
               setProblem(
-                name.trim() ? "هذه الأسماء مضافة من قبل؛ تجدينها في قائمة «الطالبة»." : "اكتبي اسم الطالبة أولاً.",
+                name.trim()
+                  ? "هذه الأسماء مضافة من قبل؛ تجدينها في قائمة «الطالبة»."
+                  : "اكتبي اسم الطالبة أولاً.",
               );
               return;
             }
@@ -217,7 +228,12 @@ function ImportStudentButton({
           await saveFile(id, new Blob([bytes], { type: "application/pdf" }));
           attachments.push({
             slot: item.slot,
-            attachment: { id, name: item.name, size: bytes.length, addedAt: new Date().toISOString() },
+            attachment: {
+              id,
+              name: item.name,
+              size: bytes.length,
+              addedAt: new Date().toISOString(),
+            },
           });
         } catch (cause) {
           console.error("masarat import: attachment not saved", cause);
@@ -252,7 +268,12 @@ function ImportStudentButton({
           if (source) void load(source);
         }}
       />
-      <Button variant="outline" className="h-11" disabled={busy} onClick={() => input.current?.click()}>
+      <Button
+        variant="outline"
+        className="h-11"
+        disabled={busy}
+        onClick={() => input.current?.click()}
+      >
         <FolderInput aria-hidden="true" />
         {busy ? "جارٍ الاستيراد…" : "استيراد ملف طالبة"}
       </Button>
@@ -325,11 +346,21 @@ function AddLessonDialog({
         >
           <div className="space-y-1">
             <Label htmlFor="lesson-title">عنوان الدرس</Label>
-            <Input id="lesson-title" value={title} required onChange={(e) => setTitle(e.target.value)} />
+            <Input
+              id="lesson-title"
+              value={title}
+              required
+              onChange={(e) => setTitle(e.target.value)}
+            />
           </div>
           <div className="space-y-1">
             <Label htmlFor="lesson-skill">المهارة الجسر المستهدفة (IEP)</Label>
-            <Input id="lesson-skill" value={skill} required onChange={(e) => setSkill(e.target.value)} />
+            <Input
+              id="lesson-skill"
+              value={skill}
+              required
+              onChange={(e) => setSkill(e.target.value)}
+            />
           </div>
           <div className="space-y-1">
             <Label htmlFor="lesson-explanation">شرح مبسّط</Label>
@@ -341,7 +372,11 @@ function AddLessonDialog({
           </div>
           <div className="space-y-1">
             <Label htmlFor="lesson-reading">نص القراءة أو المسألة</Label>
-            <Textarea id="lesson-reading" value={reading} onChange={(e) => setReading(e.target.value)} />
+            <Textarea
+              id="lesson-reading"
+              value={reading}
+              onChange={(e) => setReading(e.target.value)}
+            />
           </div>
           <div className="space-y-1">
             <Label htmlFor="lesson-examples">أمثلة ناطقة (مثال في كل سطر)</Label>
@@ -366,7 +401,19 @@ export function MasaratApp({
   standalone = false,
   planner,
   iepReader,
-}: { standalone?: boolean; planner?: Planner; iepReader?: IepReader } = {}) {
+  view,
+  onView,
+}: {
+  standalone?: boolean;
+  planner?: Planner;
+  iepReader?: IepReader;
+  /** القسم المفتوح حين يحفظه الرابط؛ بدونه تحفظه الصفحة نفسها (الملف المستقل) */
+  view?: string | undefined;
+  onView?: (view: SectionId) => void;
+} = {}) {
+  const [localView, setLocalView] = useState<SectionId>("home");
+  const section: SectionId = onView ? (isSectionId(view) ? view : "home") : localView;
+  const openSection = onView ?? setLocalView;
   const { state, update, saveProblem } = useMasarat();
   if (!state) {
     return (
@@ -395,6 +442,8 @@ export function MasaratApp({
         standalone={standalone}
         planner={planner}
         iepReader={iepReader}
+        view={section}
+        onView={openSection}
       />
     </>
   );
@@ -406,12 +455,16 @@ function Workspace({
   standalone,
   planner,
   iepReader,
+  view,
+  onView,
 }: {
   state: AppState;
   update: (fn: (s: AppState) => AppState) => void;
   standalone: boolean;
   planner: Planner | undefined;
   iepReader: IepReader | undefined;
+  view: SectionId;
+  onView: (view: SectionId) => void;
 }) {
   const [preview, setPreview] = useState(false);
   const [zoom, setZoom] = useState(100);
@@ -509,6 +562,8 @@ function Workspace({
   const caseData = state.caseFiles[student.id] ?? {};
   const plans = studentPlans(state, student.id);
   const jobPlan = job?.planId ? plans.entries.find((e) => e.id === job.planId) : undefined;
+  const sectionInfo = SECTIONS.find((item) => item.id === view);
+  const showLessons = preview || view === "lessons";
   const toggleFullscreen = () => {
     if (document.fullscreenElement) {
       void document.exitFullscreen();
@@ -521,7 +576,16 @@ function Workspace({
 
   return (
     <div className="min-h-screen overflow-x-clip">
-      <div className="no-print">
+      {!preview && (
+        <Rail
+          view={view}
+          onView={(next) => {
+            setNotice(null);
+            onView(next);
+          }}
+        />
+      )}
+      <div className={cn("no-print", !preview && "md:ms-24")}>
         <header className="z-30 border-b bg-card/95 backdrop-blur sm:sticky sm:top-0">
           <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-6">
             <div className="flex min-w-0 items-center gap-2">
@@ -537,7 +601,11 @@ function Workspace({
               >
                 👁️ معاينة
               </Button>
-              <div className="flex items-center rounded-md border" role="group" aria-label="حجم العرض">
+              <div
+                className="flex items-center rounded-md border"
+                role="group"
+                aria-label="حجم العرض"
+              >
                 <Button
                   size="sm"
                   variant="ghost"
@@ -546,7 +614,12 @@ function Workspace({
                 >
                   أ-
                 </Button>
-                <Button size="sm" variant="ghost" aria-label="الحجم الأصلي" onClick={() => setZoom(100)}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label="الحجم الأصلي"
+                  onClick={() => setZoom(100)}
+                >
                   {zoom}%
                 </Button>
                 <Button
@@ -591,14 +664,21 @@ function Workspace({
         </header>
 
         <main className="mx-auto w-full max-w-6xl space-y-4 px-3 py-4 sm:px-6 sm:py-6">
-          {!preview && (
+          {!preview && view !== "home" && (
+            <h1 className="flex items-center gap-2 text-2xl font-extrabold">
+              <span aria-hidden="true">{sectionInfo?.icon}</span>
+              {sectionInfo?.label}
+            </h1>
+          )}
+          {!preview && view === "home" && (
             <section className="bg-hero rounded-3xl p-5 text-primary-foreground shadow-soft sm:p-8">
               <p className="text-sm font-medium opacity-90">متوسطة فاطمة بنت الخطاب</p>
               <h1 className="mt-1 text-3xl font-extrabold leading-snug sm:text-4xl">
                 منصة تكافؤ — برنامج يسير: تجسير المهارات
               </h1>
               <p className="mt-2 max-w-2xl leading-relaxed opacity-95">
-                دروس جسر تسدّ فجوات المهارات في لغتي الخالدة والرياضيات؛ لكل طالبة مسارها وسجلها الخاص، ونقيس تقدمها عن نفسها خطوة بعد خطوة.
+                دروس جسر تسدّ فجوات المهارات في لغتي الخالدة والرياضيات؛ لكل طالبة مسارها وسجلها
+                الخاص، ونقيس تقدمها عن نفسها خطوة بعد خطوة.
               </p>
               <ul className="mt-4 flex flex-wrap gap-2 text-sm">
                 {[
@@ -614,6 +694,7 @@ function Workspace({
             </section>
           )}
 
+          {!preview && view === "home" && <HomeCards onView={onView} />}
           {preview ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-accent px-4 py-3 text-accent-foreground">
               <p className="font-bold">
@@ -623,7 +704,7 @@ function Workspace({
                 الخروج من المعاينة
               </Button>
             </div>
-          ) : (
+          ) : !sectionInfo?.student ? null : (
             <section className="rounded-2xl border bg-card p-4 shadow-soft">
               <div className="grid gap-3 sm:grid-cols-2 sm:items-end xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto_auto_auto]">
                 <div className="grid gap-1">
@@ -696,13 +777,27 @@ function Workspace({
                 />
               </div>
               <p className="mt-2 text-sm text-muted-foreground">
-                في القائمة {state.students.length === 1 ? "طالبة واحدة" : `${state.students.length} طالبات`}: من أضفتِهن على
-                هذا الجهاز فقط. لإضافة غيرهن اضغطي «+ طالبة»{iepReader ? " أو «إضافة من خطة PDF»" : ""}. ملف مستقل لكل طالبة، بلا مقارنة أو ترتيب بين الطالبات.
+                في القائمة{" "}
+                {state.students.length === 1 ? "طالبة واحدة" : `${state.students.length} طالبات`}:
+                من أضفتِهن على هذا الجهاز فقط. لإضافة غيرهن اضغطي «+ طالبة»
+                {iepReader ? " أو «إضافة من خطة PDF»" : ""}. ملف مستقل لكل طالبة، بلا مقارنة أو
+                ترتيب بين الطالبات.
               </p>
             </section>
           )}
 
-          {!preview && (
+          {notice && !showLessons && (
+            <p
+              role="status"
+              className="rounded-2xl bg-accent px-4 py-3 font-bold text-accent-foreground"
+            >
+              {notice}
+            </p>
+          )}
+
+          {!preview && <ToolView view={view} state={state} update={update} student={student} />}
+
+          {!preview && (view === "cases" || view === "students") && (
             <CaseFile
               key={student.id}
               student={student}
@@ -715,13 +810,15 @@ function Workspace({
               onAttach={(formId, a) => update((s) => addAttachment(s, student.id, formId, a))}
               onDetach={(formId, id) => update((s) => removeAttachment(s, student.id, formId, id))}
               iepReader={iepReader}
-              onApplyIep={(values) =>
-                update((s) => mergeCaseValues(s, student.id, "iep", values))
-              }
+              onApplyIep={(values) => update((s) => mergeCaseValues(s, student.id, "iep", values))}
             />
           )}
 
-          {!preview && (
+          {!preview && view === "plans" && (
+            <PlanApprovalCard state={state} update={update} student={student} />
+          )}
+
+          {!preview && view === "plans" && (
             <InterventionPlanCard
               key={`plan-${student.id}`}
               student={student}
@@ -746,165 +843,174 @@ function Workspace({
             />
           )}
 
-          <section className="rounded-2xl border bg-card p-4 shadow-soft">
-            <div className="grid grid-cols-2 gap-3">
-              {(Object.keys(SUBJECTS) as SubjectId[]).map((id) => {
-                const active = lesson.subject === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => openSubject(id)}
-                    className={cn(
-                      "flex min-w-0 flex-col items-center gap-1 rounded-2xl border-2 p-3 text-center transition-colors sm:flex-row sm:justify-center sm:gap-3 sm:p-4",
-                      id === "arabic" ? "bg-primary-soft" : "bg-math-soft",
-                      active
-                        ? id === "arabic"
-                          ? "border-primary"
-                          : "border-math"
-                        : "border-transparent opacity-80 hover:opacity-100",
-                    )}
-                  >
-                    <span className="subject-icon text-4xl" aria-hidden="true">
-                      {SUBJECTS[id].icon}
-                    </span>
-                    <span className="font-display text-lg font-extrabold sm:text-xl">
-                      {SUBJECTS[id].name}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              {subjectLessons.map((l, i) => (
-                <Button
-                  key={l.id}
-                  variant={l.id === lesson.id ? "default" : "outline"}
-                  aria-pressed={l.id === lesson.id}
-                  className="h-auto min-h-9 whitespace-normal py-1.5 text-start"
-                  onClick={() => openLesson(l.id)}
-                >
-                  {isArchived(l) ? "✅" : `${i + 1}.`} {l.title}
-                </Button>
-              ))}
-              {!preview && (
-                <AddLessonDialog
-                  subject={lesson.subject}
-                  studentName={student.name}
-                  onAdd={(input) => {
-                    const id = `c-${Date.now().toString(36)}`;
-                    update((s) => ({
-                      ...s,
-                      customLessons: [
-                        ...s.customLessons,
-                        buildCustomLesson({
-                          ...input,
-                          id,
-                          ownerId: student.id,
-                          subject: lesson.subject,
-                        }),
-                      ],
-                      activeLessonId: id,
-                    }));
-                  }}
-                />
-              )}
-            </div>
-          </section>
-
-          {notice && (
-            <p role="status" className="rounded-2xl bg-accent px-4 py-3 font-bold text-accent-foreground">
-              {notice}
-            </p>
-          )}
-
-          <section className="rounded-2xl border bg-card p-4 shadow-soft sm:p-5">
-            <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-muted-foreground">
-                  {SUBJECTS[lesson.subject].name} · درس تجسير المهارات
-                </p>
-                <h2 className="text-2xl font-extrabold leading-snug">{lesson.title}</h2>
-                <p className="mt-1 leading-relaxed">
-                  <span className="font-bold">المهارة الجسر المستهدفة (IEP): </span>
-                  {lesson.skill}
-                </p>
-              </div>
-              <div className="grid gap-1">
-                <Label htmlFor="lesson-date">اليوم والتاريخ</Label>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-lg bg-accent px-3 py-2 font-bold text-accent-foreground">
-                    {dayName(record.date)}
-                  </span>
-                  <input
-                    id="lesson-date"
-                    type="date"
-                    value={record.date}
-                    disabled={record.archived || preview}
-                    onChange={(e) => {
-                      if (e.target.value) setRecord({ date: e.target.value });
-                    }}
-                    className={SELECT_CLASS}
-                  />
-                </div>
-                <p className="text-sm text-muted-foreground">{hijriDate(record.date)}</p>
-              </div>
-            </div>
-            {record.archived && (
-              <p className="mt-3 rounded-xl bg-muted px-3 py-2 text-sm font-medium">
-                🔒 هذا الدرس مؤرشف باسم {student.name}، وبياناته محفوظة كما هي ولا تُعدَّل.
-              </p>
-            )}
-          </section>
-
-          <div className="grid gap-4 lg:grid-cols-2">
-            <ReadingCard lesson={lesson} />
-            <ExplainCard lesson={lesson} />
-          </div>
-          <LinksGrid lesson={lesson} />
-          <StrategyBloom lesson={lesson} />
-          <SpeechExamples
-            examples={examples}
-            editable={!record.archived && !preview}
-            onChange={(next) => setRecord({ examples: next })}
-          />
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Lab3D lesson={lesson} />
-            <ArView key={lesson.id} lesson={lesson} />
-          </div>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <QuizGame key={`quiz-${lesson.id}`} quiz={games.quiz} />
-            <OrderGameCard
-              key={`order-${lesson.id}-${games.order?.items.join("|") ?? ""}`}
-              game={games.order}
-            />
-          </div>
-          <AgentCard lesson={lesson} record={record} />
-          {!preview && <MeasureCards record={record} onChange={setRecord} />}
-          <WritingNotes record={record} teacher={!preview} onChange={setRecord} />
-          {!preview && (
+          {showLessons && (
             <>
-              <IndexCard record={record} entries={entries} />
-              <div className="flex flex-col items-stretch gap-2 sm:items-center">
-                <Button
-                  size="lg"
-                  className="h-auto min-h-14 whitespace-normal py-3 text-lg font-bold"
-                  disabled={record.archived}
-                  onClick={archive}
+              <section className="rounded-2xl border bg-card p-4 shadow-soft">
+                <div className="grid grid-cols-2 gap-3">
+                  {(Object.keys(SUBJECTS) as SubjectId[]).map((id) => {
+                    const active = lesson.subject === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => openSubject(id)}
+                        className={cn(
+                          "flex min-w-0 flex-col items-center gap-1 rounded-2xl border-2 p-3 text-center transition-colors sm:flex-row sm:justify-center sm:gap-3 sm:p-4",
+                          id === "arabic" ? "bg-primary-soft" : "bg-math-soft",
+                          active
+                            ? id === "arabic"
+                              ? "border-primary"
+                              : "border-math"
+                            : "border-transparent opacity-80 hover:opacity-100",
+                        )}
+                      >
+                        <span className="subject-icon text-4xl" aria-hidden="true">
+                          {SUBJECTS[id].icon}
+                        </span>
+                        <span className="font-display text-lg font-extrabold sm:text-xl">
+                          {SUBJECTS[id].name}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {subjectLessons.map((l, i) => (
+                    <Button
+                      key={l.id}
+                      variant={l.id === lesson.id ? "default" : "outline"}
+                      aria-pressed={l.id === lesson.id}
+                      className="h-auto min-h-9 whitespace-normal py-1.5 text-start"
+                      onClick={() => openLesson(l.id)}
+                    >
+                      {isArchived(l) ? "✅" : `${i + 1}.`} {l.title}
+                    </Button>
+                  ))}
+                  {!preview && (
+                    <AddLessonDialog
+                      subject={lesson.subject}
+                      studentName={student.name}
+                      onAdd={(input) => {
+                        const id = `c-${Date.now().toString(36)}`;
+                        update((s) => ({
+                          ...s,
+                          customLessons: [
+                            ...s.customLessons,
+                            buildCustomLesson({
+                              ...input,
+                              id,
+                              ownerId: student.id,
+                              subject: lesson.subject,
+                            }),
+                          ],
+                          activeLessonId: id,
+                        }));
+                      }}
+                    />
+                  )}
+                </div>
+              </section>
+
+              {notice && (
+                <p
+                  role="status"
+                  className="rounded-2xl bg-accent px-4 py-3 font-bold text-accent-foreground"
                 >
-                  📦 أرشفة الإنجاز والانتقال للتالي
-                </Button>
+                  {notice}
+                </p>
+              )}
+
+              <section className="rounded-2xl border bg-card p-4 shadow-soft sm:p-5">
+                <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-muted-foreground">
+                      {SUBJECTS[lesson.subject].name} · درس تجسير المهارات
+                    </p>
+                    <h2 className="text-2xl font-extrabold leading-snug">{lesson.title}</h2>
+                    <p className="mt-1 leading-relaxed">
+                      <span className="font-bold">المهارة الجسر المستهدفة (IEP): </span>
+                      {lesson.skill}
+                    </p>
+                  </div>
+                  <div className="grid gap-1">
+                    <Label htmlFor="lesson-date">اليوم والتاريخ</Label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-lg bg-accent px-3 py-2 font-bold text-accent-foreground">
+                        {dayName(record.date)}
+                      </span>
+                      <input
+                        id="lesson-date"
+                        type="date"
+                        value={record.date}
+                        disabled={record.archived || preview}
+                        onChange={(e) => {
+                          if (e.target.value) setRecord({ date: e.target.value });
+                        }}
+                        className={SELECT_CLASS}
+                      />
+                    </div>
+                    <p className="text-sm text-muted-foreground">{hijriDate(record.date)}</p>
+                  </div>
+                </div>
+                {record.archived && (
+                  <p className="mt-3 rounded-xl bg-muted px-3 py-2 text-sm font-medium">
+                    🔒 هذا الدرس مؤرشف باسم {student.name}، وبياناته محفوظة كما هي ولا تُعدَّل.
+                  </p>
+                )}
+              </section>
+
+              <div className="grid gap-4 lg:grid-cols-2">
+                <ReadingCard lesson={lesson} />
+                <ExplainCard lesson={lesson} />
               </div>
-              <ArchiveLog entries={entries} />
-              <p className="text-center text-sm text-muted-foreground">
-                تُحفظ كل البيانات تلقائياً على هذا الجهاز. ملفات Word و CSV و PDF تخص الطالبة
-                المختارة فقط.
-              </p>
+              <LinksGrid lesson={lesson} />
+              <StrategyBloom lesson={lesson} />
+              <SpeechExamples
+                examples={examples}
+                editable={!record.archived && !preview}
+                onChange={(next) => setRecord({ examples: next })}
+              />
+              <div className="grid gap-4 lg:grid-cols-2">
+                <Lab3D lesson={lesson} />
+                <ArView key={lesson.id} lesson={lesson} />
+              </div>
+              <div className="grid gap-4 lg:grid-cols-2">
+                <QuizGame key={`quiz-${lesson.id}`} quiz={games.quiz} />
+                <OrderGameCard
+                  key={`order-${lesson.id}-${games.order?.items.join("|") ?? ""}`}
+                  game={games.order}
+                />
+              </div>
+              <AgentCard lesson={lesson} record={record} />
+              {!preview && <MeasureCards record={record} onChange={setRecord} />}
+              <WritingNotes record={record} teacher={!preview} onChange={setRecord} />
+              {!preview && (
+                <>
+                  <IndexCard record={record} entries={entries} />
+                  <div className="flex flex-col items-stretch gap-2 sm:items-center">
+                    <Button
+                      size="lg"
+                      className="h-auto min-h-14 whitespace-normal py-3 text-lg font-bold"
+                      disabled={record.archived}
+                      onClick={archive}
+                    >
+                      📦 أرشفة الإنجاز والانتقال للتالي
+                    </Button>
+                  </div>
+                  <ArchiveLog entries={entries} />
+                  <p className="text-center text-sm text-muted-foreground">
+                    تُحفظ كل البيانات تلقائياً على هذا الجهاز. ملفات Word و CSV و PDF تخص الطالبة
+                    المختارة فقط.
+                  </p>
+                </>
+              )}
             </>
           )}
         </main>
-        {board && <Smartboard lesson={lesson} examples={examples} onClose={() => setBoard(false)} />}
+        {board && (
+          <Smartboard lesson={lesson} examples={examples} onClose={() => setBoard(false)} />
+        )}
       </div>
       {jobPlan ? (
         <PlanReport student={student} entry={jobPlan} />

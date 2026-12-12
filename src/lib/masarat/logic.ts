@@ -2,7 +2,10 @@ import { CASE_FORMS } from "./caseForms";
 import { GRADES, SUBJECTS } from "./types";
 import type {
   AppState,
+  ApprovalStatus,
   Grade,
+  PlanApproval,
+  ToolRecord,
   ArchiveEntry,
   Attachment,
   Lesson,
@@ -701,4 +704,98 @@ export function guessStudentIdentity(text: string): { name: string; grade: Grade
     if (grade) break;
   }
   return { name, grade };
+}
+
+/** يحفظ سجلاً في أحد أقسام الأدوات؛ التعديل يُبقي النسخة السابقة حين يطلب القسم ذلك. */
+export function saveToolRecord(
+  state: AppState,
+  toolId: string,
+  input: { id: string; studentId: string | null; values: Record<string, string> },
+  keepHistory: boolean,
+  now: string,
+): AppState {
+  const values: Record<string, string> = {};
+  for (const [key, value] of Object.entries(input.values)) {
+    if (value.trim()) values[key] = value.trim();
+  }
+  const list = state.tools.records[toolId] ?? [];
+  const existing = list.find((record) => record.id === input.id);
+  const changed = existing ? JSON.stringify(existing.values) !== JSON.stringify(values) : true;
+  const record: ToolRecord = existing
+    ? {
+        ...existing,
+        values,
+        updatedAt: changed ? now : existing.updatedAt,
+        history:
+          keepHistory && changed
+            ? [{ at: existing.updatedAt, values: existing.values }, ...existing.history]
+            : existing.history,
+      }
+    : { id: input.id, studentId: input.studentId, values, updatedAt: now, history: [] };
+  const next = existing ? list.map((r) => (r.id === input.id ? record : r)) : [record, ...list];
+  return { ...state, tools: { ...state.tools, records: { ...state.tools.records, [toolId]: next } } };
+}
+
+export function removeToolRecord(state: AppState, toolId: string, id: string): AppState {
+  const list = (state.tools.records[toolId] ?? []).filter((record) => record.id !== id);
+  return { ...state, tools: { ...state.tools, records: { ...state.tools.records, [toolId]: list } } };
+}
+
+/** سجلات قسم لطالبة واحدة، أو السجلات العامة حين لا يخص القسم طالبة. */
+export function toolRecords(state: AppState, toolId: string, studentId: string | null): ToolRecord[] {
+  return (state.tools.records[toolId] ?? []).filter((record) => record.studentId === studentId);
+}
+
+/** أسابيع الدراسة من الأحد إلى الخميس ابتداءً من أسبوع تاريخ البداية. */
+export function schoolWeeks(startIso: string, count = 18): { n: number; from: string; to: string }[] {
+  const start = asUtc(startIso);
+  if (!start) return [];
+  const sunday = new Date(start.getTime() - start.getUTCDay() * 86_400_000);
+  const iso = (date: Date) => date.toISOString().slice(0, 10);
+  return Array.from({ length: count }, (_, i) => {
+    const from = new Date(sunday.getTime() + i * 7 * 86_400_000);
+    return { n: i + 1, from: iso(from), to: iso(new Date(from.getTime() + 4 * 86_400_000)) };
+  });
+}
+
+/** يقرأ أسئلة التحضير: «السؤال | خيار | خيار | رقم الإجابة الصحيحة» في كل سطر، ويتجاوز غير المكتمل. */
+export function parseQuestionLines(text: string): QuizQuestion[] {
+  const questions: QuizQuestion[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const parts = line.split("|").map((part) => part.trim());
+    const q = parts[0] ?? "";
+    const answer = Number((parts.at(-1) ?? "").replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))));
+    const options = parts.slice(1, -1).filter((option) => option.length > 0);
+    if (!q || options.length < 2 || !Number.isInteger(answer) || answer < 1 || answer > options.length) continue;
+    questions.push({ q, options, answer: answer - 1 });
+  }
+  return questions;
+}
+
+/** اعتماد خطة الطالبة: التوقيع يضع تاريخ اليوم وينقل الحالة إلى «معتمدة»، وإلغاؤه يعيدها مسودة. */
+export function approvePlan(state: AppState, studentId: string, signature: string, today: string): AppState {
+  return setApproval(state, studentId, { status: "معتمدة", signature, date: today });
+}
+
+export function cancelApproval(state: AppState, studentId: string): AppState {
+  return setApproval(state, studentId, { status: "مسودة", signature: null, date: null });
+}
+
+export function planApproval(state: AppState, studentId: string): PlanApproval {
+  return state.tools.approvals[studentId] ?? { status: "مسودة", signature: null, date: null };
+}
+
+/** تغيير الحالة يدوياً؛ «معتمدة» و«قيد التنفيذ» لا تُختاران قبل توقيع الاعتماد. */
+export function setApprovalStatus(state: AppState, studentId: string, status: ApprovalStatus): AppState {
+  const current = planApproval(state, studentId);
+  if ((status === "معتمدة" || status === "قيد التنفيذ") && !current.signature) return state;
+  if ((status === "مسودة" || status === "بانتظار الاعتماد") && current.signature) return state;
+  return setApproval(state, studentId, { ...current, status });
+}
+
+function setApproval(state: AppState, studentId: string, approval: PlanApproval): AppState {
+  return {
+    ...state,
+    tools: { ...state.tools, approvals: { ...state.tools.approvals, [studentId]: approval } },
+  };
 }

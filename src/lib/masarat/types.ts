@@ -195,4 +195,49 @@ export interface AppState {
   plans: Record<string, StudentPlans>;
   /** المرفقات: معرّف الطالبة ← الموضع (معرّف النموذج أو plans) ← الملفات */
   attachments: Record<string, Record<string, Attachment[]>>;
+  /** أقسام أدوات المعلمة: المحاضر والتقويم وملفات العمل وغيرها */
+  tools: ToolsState;
+}
+
+/** سجل في أحد أقسام الأدوات (محضر، اختبار، مهارة…)؛ studentId فارغ لأدوات المعلمة العامة. */
+export interface ToolRecord {
+  id: string;
+  studentId: string | null;
+  values: Record<string, string>;
+  updatedAt: string;
+  /** النسخ السابقة عند التعديل، الأحدث أولاً (للأقسام التي تحفظ السجل السابق) */
+  history: { at: string; values: Record<string, string> }[];
+}
+
+export interface ChecklistItem {
+  id: string;
+  label: string;
+  done: boolean;
+}
+
+export interface Holiday {
+  id: string;
+  name: string;
+  from: string;
+  to: string;
+}
+
+export const APPROVAL_STATUSES = ["مسودة", "بانتظار الاعتماد", "معتمدة", "قيد التنفيذ"] as const;
+export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number];
+
+/** مسار اعتماد خطة طالبة واحدة؛ التوقيع صورة PNG مرسومة على هذا الجهاز. */
+export interface PlanApproval {
+  status: ApprovalStatus;
+  signature: string | null;
+  date: string | null;
+}
+
+export interface ToolsState {
+  /** معرّف القسم ← سجلاته، الأحدث أولاً */
+  records: Record<string, ToolRecord[]>;
+  /** null تعني القائمة المبدئية */
+  checklist: ChecklistItem[] | null;
+  calendar: { start: string; end: string; holidays: Holiday[] };
+  survey: { ratings: number[]; notes: string; savedAt: string | null };
+  approvals: Record<string, PlanApproval>;
 }

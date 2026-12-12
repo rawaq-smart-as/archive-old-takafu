@@ -1,0 +1,936 @@
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  approvePlan,
+  cancelApproval,
+  dayName,
+  hijriDate,
+  parseQuestionLines,
+  planApproval,
+  removeToolRecord,
+  saveToolRecord,
+  schoolWeeks,
+  setApprovalStatus,
+  todayIso,
+  toolRecords,
+} from "@/lib/masarat/logic";
+import {
+  ASSISTANT_ANSWERS,
+  DEFAULT_WORK_FILES,
+  RECORD_TOOLS,
+  SECTIONS,
+  SURVEY_STATEMENTS,
+  WORK_ORDER,
+} from "@/lib/masarat/tools";
+import type { RecordTool, SectionId, ToolField } from "@/lib/masarat/tools";
+import { APPROVAL_STATUSES } from "@/lib/masarat/types";
+import type {
+  AppState,
+  ApprovalStatus,
+  ChecklistItem,
+  Student,
+  ToolRecord,
+} from "@/lib/masarat/types";
+import { cn } from "@/lib/utils";
+
+import { QuizGame } from "./Games";
+import { Section } from "./parts";
+
+type Update = (fn: (state: AppState) => AppState) => void;
+
+const FIELD_CLASS =
+  "h-11 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-base font-medium";
+
+function newId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+/** القائمة الجانبية: ثابتة على جانب الصفحة في الشاشات الواسعة، وشريط أفقي يُمرَّر في الجوال. */
+export function Rail({ view, onView }: { view: SectionId; onView: (view: SectionId) => void }) {
+  return (
+    <nav
+      aria-label="أقسام المنصة"
+      className="no-print z-40 flex gap-1 overflow-x-auto bg-primary p-1.5 text-primary-foreground md:fixed md:inset-y-0 md:start-0 md:w-24 md:flex-col md:overflow-x-hidden md:overflow-y-auto"
+    >
+      {SECTIONS.map((section) => {
+        const active = section.id === view;
+        return (
+          <button
+            key={section.id}
+            type="button"
+            aria-current={active ? "page" : undefined}
+            onClick={() => onView(section.id)}
+            className={cn(
+              "flex min-w-18 shrink-0 flex-col items-center gap-0.5 rounded-xl px-1.5 py-2 text-xs font-bold leading-tight transition-colors",
+              active ? "bg-primary-foreground text-primary" : "hover:bg-primary-foreground/15",
+            )}
+          >
+            <span className="text-xl" aria-hidden="true">
+              {section.icon}
+            </span>
+            {section.label}
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** بطاقات الأدوات في الصفحة الرئيسية. */
+export function HomeCards({ onView }: { onView: (view: SectionId) => void }) {
+  return (
+    <section aria-label="أدوات المنصة" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {SECTIONS.filter((section) => section.id !== "home").map((section) => (
+        <button
+          key={section.id}
+          type="button"
+          onClick={() => onView(section.id)}
+          className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-2xl border bg-card p-4 text-start shadow-soft transition-transform hover:-translate-y-0.5 hover:border-primary motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+        >
+          <span
+            className="grid size-12 place-items-center rounded-xl bg-primary-soft text-2xl"
+            aria-hidden="true"
+          >
+            {section.icon}
+          </span>
+          <span className="min-w-0">
+            <span className="block text-lg font-extrabold">{section.label}</span>
+            <span className="block text-sm leading-relaxed text-muted-foreground">
+              {section.hint}
+            </span>
+          </span>
+        </button>
+      ))}
+    </section>
+  );
+}
+
+function FieldEditor({
+  field,
+  value,
+  idPrefix,
+  onChange,
+}: {
+  field: ToolField;
+  value: string;
+  idPrefix: string;
+  onChange: (value: string) => void;
+}) {
+  const id = `${idPrefix}-${field.id}`;
+  return (
+    <div className={cn("grid gap-1", field.kind === "textarea" && "md:col-span-2")}>
+      <Label htmlFor={id}>{field.label}</Label>
+      {field.kind === "textarea" ? (
+        <Textarea
+          id={id}
+          rows={3}
+          value={value}
+          placeholder={field.placeholder}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      ) : field.kind === "select" ? (
+        <select
+          id={id}
+          className={FIELD_CLASS}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        >
+          <option value="">— اختاري —</option>
+          {(field.options ?? []).map((option) => (
+            <option key={option}>{option}</option>
+          ))}
+        </select>
+      ) : (
+        <Input
+          id={id}
+          type={field.kind === "number" ? "number" : field.kind}
+          min={field.kind === "number" ? 0 : undefined}
+          max={field.kind === "number" ? 100 : undefined}
+          value={value}
+          placeholder={field.placeholder}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      )}
+    </div>
+  );
+}
+
+function recordTitle(tool: RecordTool, record: ToolRecord): string {
+  const parts = tool.titleFields.map((id) => record.values[id]).filter((part) => part);
+  return parts.length > 0 ? parts.join(" · ") : "سجل بلا عنوان";
+}
+
+/** قسم بسجلات قابلة للتحرير (محاضر، تطوير، اختبارات، منهج، توزيع) يُرسم من بياناته. */
+function RecordsTool({
+  tool,
+  state,
+  update,
+  student,
+}: {
+  tool: RecordTool;
+  state: AppState;
+  update: Update;
+  student: Student;
+}) {
+  const studentId = tool.perStudent ? student.id : null;
+  const records = toolRecords(state, tool.id, studentId);
+  const [draft, setDraft] = useState<{ id: string; values: Record<string, string> } | null>(null);
+  const [playing, setPlaying] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const save = () => {
+    if (!draft) return;
+    if (!Object.values(draft.values).some((value) => value.trim())) {
+      setProblem("اكتبي حقلاً واحداً على الأقل قبل الحفظ.");
+      return;
+    }
+    update((s) =>
+      saveToolRecord(
+        s,
+        tool.id,
+        { id: draft.id, studentId, values: draft.values },
+        tool.keepHistory,
+        new Date().toISOString(),
+      ),
+    );
+    setProblem(null);
+    setDraft(null);
+  };
+
+  return (
+    <Section
+      icon={tool.icon}
+      title={tool.perStudent ? `${tool.title} — ${student.name}` : tool.title}
+      action={
+        !draft && (
+          <Button onClick={() => setDraft({ id: newId(tool.id), values: {} })}>
+            <Plus aria-hidden="true" />
+            {tool.addLabel}
+          </Button>
+        )
+      }
+    >
+      <p className="leading-relaxed text-muted-foreground">{tool.intro}</p>
+      {tool.draftNote && (
+        <p className="mt-2 rounded-xl bg-accent px-3 py-2 text-sm font-bold text-accent-foreground">
+          ⚠️ {tool.draftNote}
+        </p>
+      )}
+      {draft && (
+        <div className="mt-3 rounded-2xl border-2 border-primary/25 bg-primary-soft p-3">
+          <div className="grid gap-3 md:grid-cols-2">
+            {tool.fields.map((field) => (
+              <FieldEditor
+                key={field.id}
+                field={field}
+                idPrefix={`${tool.id}-draft`}
+                value={draft.values[field.id] ?? ""}
+                onChange={(value) =>
+                  setDraft({ ...draft, values: { ...draft.values, [field.id]: value } })
+                }
+              />
+            ))}
+          </div>
+          {problem && (
+            <p role="alert" className="mt-2 text-sm font-bold text-destructive">
+              {problem}
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button onClick={save}>حفظ</Button>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setProblem(null);
+                setDraft(null);
+              }}
+            >
+              إلغاء
+            </Button>
+          </div>
+        </div>
+      )}
+      {records.length === 0 && !draft ? (
+        <p className="mt-3 rounded-xl bg-muted p-4 text-center">
+          لا توجد سجلات بعد. اضغطي «{tool.addLabel}».
+        </p>
+      ) : (
+        <ul className="mt-3 space-y-2">
+          {records.map((record) => {
+            const questions = tool.quizField
+              ? parseQuestionLines(record.values[tool.quizField] ?? "")
+              : [];
+            return (
+              <li key={record.id} className="rounded-xl border bg-background p-3">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+                  <div className="min-w-0">
+                    <p className="font-bold">
+                      {recordTitle(tool, record)}
+                      {record.values["done"] && (
+                        <span className="ms-2 rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">
+                          منجز {record.values["done"]}
+                        </span>
+                      )}
+                    </p>
+                    <dl className="mt-1 space-y-1 text-sm">
+                      {tool.fields
+                        .filter(
+                          (field) =>
+                            !tool.titleFields.includes(field.id) && record.values[field.id],
+                        )
+                        .map((field) => (
+                          <div key={field.id}>
+                            <dt className="inline font-bold text-muted-foreground">
+                              {field.label}:{" "}
+                            </dt>
+                            <dd className="inline whitespace-pre-wrap">
+                              {record.values[field.id]}
+                            </dd>
+                          </div>
+                        ))}
+                    </dl>
+                  </div>
+                  <div className="flex shrink-0 gap-1">
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      aria-label={`تعديل ${recordTitle(tool, record)}`}
+                      onClick={() => setDraft({ id: record.id, values: { ...record.values } })}
+                    >
+                      <Pencil aria-hidden="true" />
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      aria-label={`حذف ${recordTitle(tool, record)}`}
+                      onClick={() => {
+                        if (window.confirm(`حذف «${recordTitle(tool, record)}»؟`)) {
+                          update((s) => removeToolRecord(s, tool.id, record.id));
+                        }
+                      }}
+                    >
+                      <Trash2 aria-hidden="true" />
+                    </Button>
+                  </div>
+                </div>
+                {questions.length > 0 && (
+                  <div className="mt-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setPlaying(playing === record.id ? null : record.id)}
+                    >
+                      {playing === record.id
+                        ? "إغلاق العرض التفاعلي"
+                        : `▶ عرض تفاعلي (${questions.length} أسئلة)`}
+                    </Button>
+                    {playing === record.id && (
+                      <div className="mt-2">
+                        <QuizGame quiz={questions} />
+                      </div>
+                    )}
+                  </div>
+                )}
+                {record.history.length > 0 && (
+                  <details className="mt-2 text-sm">
+                    <summary className="cursor-pointer font-bold text-primary">
+                      السجل السابق ({record.history.length})
+                    </summary>
+                    <ul className="mt-1 space-y-1">
+                      {record.history.map((old) => (
+                        <li key={old.at} className="rounded-lg bg-muted px-2 py-1">
+                          <bdi>{old.at.slice(0, 10)}</bdi>:{" "}
+                          {tool.fields
+                            .filter((field) => old.values[field.id])
+                            .map((field) => `${field.label}: ${old.values[field.id]}`)
+                            .join(" · ")}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+function WorkFiles({ state, update }: { state: AppState; update: Update }) {
+  const items: ChecklistItem[] =
+    state.tools.checklist ??
+    DEFAULT_WORK_FILES.map((label, i) => ({ id: `w${i}`, label, done: false }));
+  const [label, setLabel] = useState("");
+  const setItems = (next: ChecklistItem[]) =>
+    update((s) => ({ ...s, tools: { ...s.tools, checklist: next } }));
+  const done = items.filter((item) => item.done).length;
+  const add = () => {
+    if (!label.trim()) return;
+    setItems([...items, { id: newId("w"), label: label.trim(), done: false }]);
+    setLabel("");
+  };
+  return (
+    <Section icon="🗂️" title="ملفات العمل">
+      <p className="font-bold" role="status">
+        أُنجز {done} من {items.length}
+      </p>
+      <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+        <div
+          className="h-full bg-primary transition-[width] motion-reduce:transition-none"
+          style={{ width: `${items.length ? (done / items.length) * 100 : 0}%` }}
+        />
+      </div>
+      <p className="mt-2 text-sm text-muted-foreground">
+        قائمة مبدئية من صياغة المنصة وليست نصاً رسمياً؛ احذفي ما لا يخصكِ وأضيفي ملفاتكِ.
+      </p>
+      <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+        {items.map((item) => (
+          <li
+            key={item.id}
+            className={cn(
+              "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-xl border px-3 py-2 transition-colors",
+              item.done ? "border-primary bg-primary-soft" : "bg-background",
+            )}
+          >
+            <label className="flex min-w-0 cursor-pointer items-center gap-2 font-medium">
+              <input
+                type="checkbox"
+                className="size-5 shrink-0 accent-primary"
+                checked={item.done}
+                onChange={(e) =>
+                  setItems(
+                    items.map((x) => (x.id === item.id ? { ...x, done: e.target.checked } : x)),
+                  )
+                }
+              />
+              <span className="min-w-0">{item.label}</span>
+            </label>
+            <Button
+              size="icon"
+              variant="ghost"
+              aria-label={`حذف ${item.label} من القائمة`}
+              onClick={() => {
+                if (window.confirm(`حذف «${item.label}» من القائمة؟`))
+                  setItems(items.filter((x) => x.id !== item.id));
+              }}
+            >
+              <Trash2 aria-hidden="true" />
+            </Button>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
+        <div className="grid gap-1">
+          <Label htmlFor="workfile-new">إضافة ملف إلى القائمة</Label>
+          <Input
+            id="workfile-new"
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && add()}
+          />
+        </div>
+        <Button onClick={add}>إضافة</Button>
+      </div>
+    </Section>
+  );
+}
+
+function CalendarTool({ state, update }: { state: AppState; update: Update }) {
+  const calendar = state.tools.calendar;
+  const set = (patch: Partial<typeof calendar>) =>
+    update((s) => ({ ...s, tools: { ...s.tools, calendar: { ...s.tools.calendar, ...patch } } }));
+  const [holiday, setHoliday] = useState({ name: "", from: "", to: "" });
+  const weeks = schoolWeeks(calendar.start);
+  const offIn = (from: string, to: string) =>
+    calendar.holidays.filter((h) => h.from && h.from <= to && (h.to || h.from) >= from);
+  return (
+    <Section icon="🗓️" title="التقويم الدراسي">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-1">
+          <Label htmlFor="cal-start">بداية العام الدراسي</Label>
+          <Input
+            id="cal-start"
+            type="date"
+            value={calendar.start}
+            onChange={(e) => set({ start: e.target.value })}
+          />
+          {calendar.start && (
+            <p className="text-sm text-muted-foreground">{hijriDate(calendar.start)}</p>
+          )}
+        </div>
+        <div className="grid gap-1">
+          <Label htmlFor="cal-end">نهاية العام الدراسي</Label>
+          <Input
+            id="cal-end"
+            type="date"
+            value={calendar.end}
+            onChange={(e) => set({ end: e.target.value })}
+          />
+          {calendar.end && (
+            <p className="text-sm text-muted-foreground">{hijriDate(calendar.end)}</p>
+          )}
+        </div>
+      </div>
+
+      <h3 className="mt-4 font-bold">الإجازات</h3>
+      {calendar.holidays.length > 0 && (
+        <ul className="mt-2 space-y-1.5">
+          {calendar.holidays.map((h) => (
+            <li
+              key={h.id}
+              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg bg-muted px-3 py-1.5"
+            >
+              <span className="min-w-0">
+                <span className="font-bold">{h.name}</span> <bdi>{h.from}</bdi>
+                {h.to && h.to !== h.from && (
+                  <>
+                    {" "}
+                    إلى <bdi>{h.to}</bdi>
+                  </>
+                )}
+              </span>
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label={`حذف إجازة ${h.name}`}
+                onClick={() => set({ holidays: calendar.holidays.filter((x) => x.id !== h.id) })}
+              >
+                <Trash2 aria-hidden="true" />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
+        <div className="grid gap-1">
+          <Label htmlFor="hol-name">اسم الإجازة</Label>
+          <Input
+            id="hol-name"
+            value={holiday.name}
+            onChange={(e) => setHoliday({ ...holiday, name: e.target.value })}
+          />
+        </div>
+        <div className="grid gap-1">
+          <Label htmlFor="hol-from">من</Label>
+          <Input
+            id="hol-from"
+            type="date"
+            value={holiday.from}
+            onChange={(e) => setHoliday({ ...holiday, from: e.target.value })}
+          />
+        </div>
+        <div className="grid gap-1">
+          <Label htmlFor="hol-to">إلى</Label>
+          <Input
+            id="hol-to"
+            type="date"
+            value={holiday.to}
+            onChange={(e) => setHoliday({ ...holiday, to: e.target.value })}
+          />
+        </div>
+        <Button
+          disabled={!holiday.name.trim() || !holiday.from}
+          onClick={() => {
+            set({
+              holidays: [
+                ...calendar.holidays,
+                {
+                  id: newId("h"),
+                  name: holiday.name.trim(),
+                  from: holiday.from,
+                  to: holiday.to || holiday.from,
+                },
+              ],
+            });
+            setHoliday({ name: "", from: "", to: "" });
+          }}
+        >
+          إضافة إجازة
+        </Button>
+      </div>
+
+      <h3 className="mt-4 font-bold">جدول الأسابيع (18 أسبوعاً)</h3>
+      <p className="text-sm text-muted-foreground">
+        يُولَّد من تاريخ البداية الذي تدخلينه (الأحد إلى الخميس)، وليس نصاً رسمياً من التقويم
+        الدراسي المعتمد.
+      </p>
+      {weeks.length === 0 ? (
+        <p className="mt-2 rounded-xl bg-muted p-4 text-center">
+          أدخلي تاريخ بداية العام ليظهر جدول الأسابيع.
+        </p>
+      ) : (
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full min-w-[30rem] border-collapse text-sm">
+            <thead>
+              <tr className="bg-muted text-start">
+                <th className="border p-2 text-start">الأسبوع</th>
+                <th className="border p-2 text-start">من (الأحد)</th>
+                <th className="border p-2 text-start">إلى (الخميس)</th>
+                <th className="border p-2 text-start">إجازات</th>
+              </tr>
+            </thead>
+            <tbody>
+              {weeks.map((week) => (
+                <tr key={week.n}>
+                  <td className="border p-2 font-bold">{week.n}</td>
+                  <td className="border p-2">
+                    <bdi>{week.from}</bdi> · {hijriDate(week.from)}
+                  </td>
+                  <td className="border p-2">
+                    <bdi>{week.to}</bdi>
+                  </td>
+                  <td className="border p-2">
+                    {offIn(week.from, week.to)
+                      .map((h) => h.name)
+                      .join("، ")}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Section>
+  );
+}
+
+function SurveyTool({ state, update }: { state: AppState; update: Update }) {
+  const saved = state.tools.survey;
+  const [ratings, setRatings] = useState<number[]>(saved.ratings);
+  const [notes, setNotes] = useState(saved.notes);
+  return (
+    <Section icon="⭐" title="استبيان المنصة">
+      <p className="text-muted-foreground">قيّمي كل عبارة من 1 (لا أوافق) إلى 5 (أوافق تماماً).</p>
+      <ol className="mt-3 space-y-3">
+        {SURVEY_STATEMENTS.map((statement, i) => (
+          <li key={statement} className="rounded-xl border bg-background p-3">
+            <p className="font-bold" id={`survey-${i}`}>
+              {i + 1}. {statement}
+            </p>
+            <div
+              className="mt-2 flex flex-wrap gap-2"
+              role="radiogroup"
+              aria-labelledby={`survey-${i}`}
+            >
+              {[1, 2, 3, 4, 5].map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={ratings[i] === value}
+                  aria-label={`${value} من 5`}
+                  onClick={() => {
+                    const next = [...ratings];
+                    next[i] = value;
+                    setRatings(next);
+                  }}
+                  className={cn(
+                    "size-11 rounded-full border-2 text-lg font-bold transition-colors",
+                    ratings[i] === value
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "bg-background hover:border-primary",
+                  )}
+                >
+                  {value}
+                </button>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ol>
+      <div className="mt-3 grid gap-1">
+        <Label htmlFor="survey-notes">ملاحظاتكِ</Label>
+        <Textarea
+          id="survey-notes"
+          rows={3}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+        />
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <Button
+          onClick={() =>
+            update((s) => ({
+              ...s,
+              tools: {
+                ...s.tools,
+                survey: { ratings, notes: notes.trim(), savedAt: new Date().toISOString() },
+              },
+            }))
+          }
+        >
+          حفظ الاستبيان
+        </Button>
+        {saved.savedAt && (
+          <p role="status" className="text-sm text-muted-foreground">
+            آخر حفظ: {dayName(saved.savedAt.slice(0, 10))} <bdi>{saved.savedAt.slice(0, 10)}</bdi>
+          </p>
+        )}
+      </div>
+    </Section>
+  );
+}
+
+function AboutTool() {
+  return (
+    <Section icon="ℹ️" title="عن المنصة">
+      <p className="leading-relaxed">
+        منصة تكافؤ أداة لمعلمة صعوبات التعلم في برنامج يسير بمتوسطة فاطمة بنت الخطاب: ملف مستقل لكل
+        طالبة، ودروس جسر تسدّ فجوات المهارات، وقياس لتقدّم الطالبة عن نفسها.
+      </p>
+      <h3 className="mt-4 font-bold">ترتيب العمل المقترح</h3>
+      <ol className="mt-2 list-decimal space-y-1.5 pe-0 ps-6 leading-relaxed">
+        {WORK_ORDER.map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
+      <ul className="mt-4 space-y-2 text-sm">
+        <li className="rounded-xl bg-accent px-3 py-2 font-medium text-accent-foreground">
+          صياغة القوائم والقوالب في المنصة من عمل المنصة وليست نصاً رسمياً؛ المرجع دائماً هو أدلة
+          وزارة التعليم.
+        </li>
+        <li className="rounded-xl bg-muted px-3 py-2">
+          الخطة الانتقالية: بانتظار التحقق من دليل موثّق.
+        </li>
+        <li className="rounded-xl bg-muted px-3 py-2">الفصل الدراسي الثاني: مؤجّل حتى يُحدَّد.</li>
+        <li className="rounded-xl bg-muted px-3 py-2">
+          خصوصية الطالبات: البيانات على هذا الجهاز فقط. لا تُدخلي بيانات حساسة قبل موافقة أولياء
+          الأمور.
+        </li>
+      </ul>
+    </Section>
+  );
+}
+
+function AssistantTool({ state }: { state: AppState }) {
+  const [open, setOpen] = useState<number | null>(null);
+  const files = Object.values(state.attachments).flatMap((slots) => Object.values(slots).flat());
+  return (
+    <>
+      <Section icon="💬" title="المساعد">
+        <p className="text-muted-foreground">
+          اختاري سؤالاً لتظهر إجابته. إجابات ثابتة أعدّتها المنصة، وليست محادثة مفتوحة.
+        </p>
+        <ul className="mt-3 space-y-2">
+          {ASSISTANT_ANSWERS.map((item, i) => (
+            <li key={item.q} className="rounded-xl border bg-background">
+              <button
+                type="button"
+                aria-expanded={open === i}
+                onClick={() => setOpen(open === i ? null : i)}
+                className="w-full px-3 py-2.5 text-start font-bold"
+              >
+                {open === i ? "▾" : "◂"} {item.q}
+              </button>
+              {open === i && <p className="border-t px-3 py-2.5 leading-relaxed">{item.a}</p>}
+            </li>
+          ))}
+        </ul>
+      </Section>
+      <Section icon="🗄️" title="وكيل الملفات">
+        <p className="leading-relaxed">
+          النماذج والخطط والسجلات تُحفظ تلقائياً في هذا المتصفح، وملفات PDF المرفقة تُحفظ معها على
+          هذا الجهاز. مسح بيانات المتصفح يمحوها، فاحتفظي بنسخ مطبوعة أو مصدَّرة مما يهمّكِ.
+        </p>
+        <p className="mt-2 font-bold" role="status">
+          الطالبات: {state.students.length} · ملفات PDF المرفقة: {files.length}
+        </p>
+      </Section>
+    </>
+  );
+}
+
+/** لوحة توقيع بالمؤشر أو اللمس؛ تُخرج صورة PNG. */
+function SignaturePad({ onSign }: { onSign: (png: string) => void }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const drawing = useRef(false);
+  const [drawn, setDrawn] = useState(false);
+
+  useEffect(() => {
+    const context = canvas.current?.getContext("2d");
+    if (!context) return;
+    context.lineWidth = 2.5;
+    context.lineCap = "round";
+    context.strokeStyle = "#111827";
+  }, []);
+
+  const point = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    const el = event.currentTarget;
+    const rect = el.getBoundingClientRect();
+    return {
+      x: ((event.clientX - rect.left) / rect.width) * el.width,
+      y: ((event.clientY - rect.top) / rect.height) * el.height,
+    };
+  };
+
+  return (
+    <div>
+      <canvas
+        ref={canvas}
+        width={600}
+        height={180}
+        aria-label="لوحة توقيع المديرة"
+        className="w-full max-w-xl touch-none rounded-xl border-2 border-dashed bg-white"
+        onPointerDown={(event) => {
+          const context = event.currentTarget.getContext("2d");
+          if (!context) return;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          drawing.current = true;
+          const { x, y } = point(event);
+          context.beginPath();
+          context.moveTo(x, y);
+        }}
+        onPointerMove={(event) => {
+          if (!drawing.current) return;
+          const context = event.currentTarget.getContext("2d");
+          if (!context) return;
+          const { x, y } = point(event);
+          context.lineTo(x, y);
+          context.stroke();
+          setDrawn(true);
+        }}
+        onPointerUp={() => {
+          drawing.current = false;
+        }}
+        onPointerCancel={() => {
+          drawing.current = false;
+        }}
+      />
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button
+          disabled={!drawn}
+          onClick={() => canvas.current && onSign(canvas.current.toDataURL("image/png"))}
+        >
+          اعتماد الخطة بالتوقيع
+        </Button>
+        <Button
+          variant="outline"
+          disabled={!drawn}
+          onClick={() => {
+            const el = canvas.current;
+            el?.getContext("2d")?.clearRect(0, 0, el.width, el.height);
+            setDrawn(false);
+          }}
+        >
+          مسح التوقيع
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** مسار اعتماد خطة الطالبة المختارة: مسودة ← بانتظار الاعتماد ← معتمدة ← قيد التنفيذ. */
+export function PlanApprovalCard({
+  state,
+  update,
+  student,
+}: {
+  state: AppState;
+  update: Update;
+  student: Student;
+}) {
+  const approval = planApproval(state, student.id);
+  const signed = approval.signature !== null;
+  return (
+    <Section icon="✍️" title={`مسار اعتماد الخطة — ${student.name}`}>
+      <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="حالة الخطة">
+        {APPROVAL_STATUSES.map((status: ApprovalStatus) => {
+          const active = approval.status === status;
+          const allowed = signed
+            ? status === "معتمدة" || status === "قيد التنفيذ"
+            : status === "مسودة" || status === "بانتظار الاعتماد";
+          return (
+            <li key={status}>
+              <button
+                type="button"
+                aria-pressed={active}
+                disabled={!allowed}
+                onClick={() => update((s) => setApprovalStatus(s, student.id, status))}
+                className={cn(
+                  "w-full rounded-xl border-2 px-2 py-2.5 text-center font-bold transition-colors disabled:opacity-50",
+                  active ? "border-primary bg-primary text-primary-foreground" : "bg-background",
+                )}
+              >
+                {status}
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      {signed ? (
+        <div className="mt-3">
+          <p className="font-bold" role="status">
+            اعتُمدت بتاريخ <bdi>{approval.date}</bdi>
+            {approval.date && ` · ${hijriDate(approval.date)}`}
+          </p>
+          <img
+            src={approval.signature ?? ""}
+            alt="توقيع مديرة المدرسة"
+            width={600}
+            height={180}
+            className="mt-2 h-auto w-full max-w-sm rounded-xl border bg-white"
+          />
+          <Button
+            className="mt-2"
+            variant="outline"
+            onClick={() => {
+              if (window.confirm("إلغاء اعتماد الخطة وحذف التوقيع؟"))
+                update((s) => cancelApproval(s, student.id));
+            }}
+          >
+            إلغاء الاعتماد
+          </Button>
+        </div>
+      ) : (
+        <div className="mt-3">
+          <p className="mb-2 text-sm text-muted-foreground">
+            توقّع مديرة المدرسة هنا بالإصبع أو المؤشر. الاعتماد يضع تاريخ اليوم وينقل الخطة إلى
+            «معتمدة»، ويمكن إلغاؤه.
+          </p>
+          <SignaturePad
+            onSign={(png) => update((s) => approvePlan(s, student.id, png, todayIso()))}
+          />
+        </div>
+      )}
+    </Section>
+  );
+}
+
+/** يرسم القسم المختار من أقسام الأدوات؛ يعيد null للأقسام التي ترسمها الصفحة نفسها. */
+export function ToolView({
+  view,
+  state,
+  update,
+  student,
+}: {
+  view: SectionId;
+  state: AppState;
+  update: Update;
+  student: Student;
+}) {
+  const tool = RECORD_TOOLS.find((item) => item.id === view);
+  if (tool)
+    return (
+      <RecordsTool
+        key={`${tool.id}-${student.id}`}
+        tool={tool}
+        state={state}
+        update={update}
+        student={student}
+      />
+    );
+  if (view === "workfiles") return <WorkFiles state={state} update={update} />;
+  if (view === "calendar") return <CalendarTool state={state} update={update} />;
+  if (view === "survey") return <SurveyTool state={state} update={update} />;
+  if (view === "about") return <AboutTool />;
+  if (view === "assistant") return <AssistantTool state={state} />;
+  return null;
+}

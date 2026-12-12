@@ -9,6 +9,8 @@ const DESCRIPTION =
   "منصة متوسطة فاطمة بنت الخطاب: مسار فردي لكل طالبة في دروس تجسير المهارات بلغتي الخالدة والرياضيات، مع قياس قبلي وبعدي وسجل شواهد.";
 
 export const Route = createFileRoute("/")({
+  validateSearch: (search: Record<string, unknown>): { view?: string } =>
+    typeof search["view"] === "string" ? { view: search["view"] } : {},
   head: () => ({
     meta: [
       { title: TITLE },
@@ -25,10 +27,14 @@ export const Route = createFileRoute("/")({
 function Index() {
   const plan = useServerFn(generateInterventionPlan);
   const readIep = useServerFn(extractIndividualPlan);
+  const { view } = Route.useSearch();
+  const navigate = Route.useNavigate();
   return (
     <MasaratApp
       planner={(input) => plan({ data: input })}
       iepReader={(text) => readIep({ data: text })}
+      view={view}
+      onView={(next) => void navigate({ to: ".", search: next === "home" ? {} : { view: next } })}
     />
   );
 }

@@ -10,6 +10,14 @@ import {
   equityIndex,
   growth,
   iepSuggestionValues,
+  approvePlan,
+  cancelApproval,
+  parseQuestionLines,
+  planApproval,
+  saveToolRecord,
+  schoolWeeks,
+  setApprovalStatus,
+  toolRecords,
   repairPdfArabic,
   guessStudentIdentity,
   addStudents,
@@ -296,5 +304,37 @@ describe("الوكيل الذكي للبرنامج التربوي الفردي",
     expect(sent).not.toContain("االحمد");
     expect(sent).not.toContain("الاحمد");
     expect(sent).not.toContain("نورة");
+  });
+
+  it("يولّد 18 أسبوعاً دراسياً من الأحد إلى الخميس ابتداءً من أسبوع البداية", () => {
+    const weeks = schoolWeeks("2026-08-25");
+    expect(weeks).toHaveLength(18);
+    expect(weeks[0]).toEqual({ n: 1, from: "2026-08-23", to: "2026-08-27" });
+    expect(weeks[17]?.from).toBe("2026-12-20");
+    expect(schoolWeeks("")).toEqual([]);
+  });
+
+  it("يحفظ النتيجة السابقة عند تعديل اختبار، ويفصل سجلات كل طالبة", () => {
+    let state = saveToolRecord(defaultState(), "tests", { id: "t1", studentId: "s1", values: { test: "تشخيص القراءة", score: "40" } }, true, "2026-09-01");
+    state = saveToolRecord(state, "tests", { id: "t1", studentId: "s1", values: { test: "تشخيص القراءة", score: "65" } }, true, "2026-10-01");
+    const [record] = toolRecords(state, "tests", "s1");
+    expect(record?.values["score"]).toBe("65");
+    expect(record?.history).toEqual([{ at: "2026-09-01", values: { test: "تشخيص القراءة", score: "40" } }]);
+    expect(toolRecords(state, "tests", "s2")).toEqual([]);
+  });
+
+  it("يقرأ أسئلة التحضير بصيغة «السؤال | خيار | خيار | رقم الإجابة»", () => {
+    expect(parseQuestionLines("ما جمع ٢+٢؟ | ٣ | ٤ | 2\nسطر ناقص | خيار\nس | أ | ب | 5")).toEqual([
+      { q: "ما جمع ٢+٢؟", options: ["٣", "٤"], answer: 1 },
+    ]);
+  });
+
+  it("اعتماد الخطة يضع التوقيع وتاريخ اليوم وينقلها إلى «معتمدة» ويمكن إلغاؤه", () => {
+    const blocked = setApprovalStatus(defaultState(), "s1", "معتمدة");
+    expect(planApproval(blocked, "s1").status).toBe("مسودة");
+    const approved = approvePlan(defaultState(), "s1", "data:image/png;base64,x", "2026-12-12");
+    expect(planApproval(approved, "s1")).toEqual({ status: "معتمدة", signature: "data:image/png;base64,x", date: "2026-12-12" });
+    expect(planApproval(setApprovalStatus(approved, "s1", "قيد التنفيذ"), "s1").status).toBe("قيد التنفيذ");
+    expect(planApproval(cancelApproval(approved, "s1"), "s1")).toEqual({ status: "مسودة", signature: null, date: null });
   });
 });
