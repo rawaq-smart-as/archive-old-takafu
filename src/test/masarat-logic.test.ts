@@ -6,6 +6,8 @@ import {
   fieldsProgress,
   sessionSchedule,
   completedSessions,
+  followUpBySkill,
+  setToolValue,
   studentTimetable,
   iepPlanOfSubject,
   toggleLine,
@@ -75,6 +77,28 @@ describe("مؤشر تكافؤ الفرص", () => {
     for (const change of [{ report: "" }, { evidence: "" }, { done: "" }, { done: "2026-02-30" }]) {
       expect(completedSessions([{ ...r, values: { ...r.values, ...change } }], "s1")).toEqual([]);
     }
+  });
+  it("سجل المتابعة يجمع حصص الطالبة بحسب المهارة لكل مادة ولا يعد التحضير إنجازاً", () => {
+    const rec = (id: string, values: Record<string, string>, studentId = "s1") => ({ id, studentId, updatedAt: "", history: [], values });
+    const done = { report: "نعم", evidence: "تقرير.pdf" };
+    const records = [
+      rec("a", { subject: "لغتي الخالدة", lesson: "المثنى", date: "2026-10-28", prep: "نعم", goal: "2" }),
+      rec("b", { subject: "لغتي الخالدة", lesson: " المثنى ", date: "2026-11-01", done: "2026-11-03", goal: "2", ...done }),
+      rec("c", { subject: "لغتي الخالدة", lesson: "الحال", date: "2026-10-20", done: "2026-10-20", ...done }),
+      rec("d", { subject: "الرياضيات", lesson: "الجمع", date: "2026-10-21", done: "2026-10-21", ...done }),
+      rec("e", { subject: "لغتي الخالدة", lesson: "المثنى", date: "2026-10-28", ...done }, "s2"),
+    ];
+    const log = followUpBySkill(records, "s1", "iep");
+    expect(log.map((g) => g.skill)).toEqual(["الحال", "المثنى"]);
+    expect(log[1]).toMatchObject({ goal: "2", done: 1, lastDone: "2026-11-03" });
+    expect(log[1]?.rows.map((row) => [row.record.id, row.documented])).toEqual([["a", false], ["b", true]]);
+    expect(followUpBySkill(records, "s1", "iep-math").map((g) => g.skill)).toEqual(["الجمع"]);
+  });
+  it("ملاحظة المتابعة تُكتب في حصتها وحدها دون مسّ بقية الحقول", () => {
+    let state = saveToolRecord(defaultState(), "sessions", { id: "x", studentId: "s1", values: { lesson: "المثنى" } }, false, "t1");
+    state = saveToolRecord(state, "sessions", { id: "y", studentId: "s1", values: { lesson: "الحال" } }, false, "t1");
+    state = setToolValue(state, "sessions", "x", "follow", "تحتاج إعادة", "t2");
+    expect(toolRecords(state, "sessions", "s1").map((r) => r.values)).toEqual([{ lesson: "الحال" }, { lesson: "المثنى", follow: "تحتاج إعادة" }]);
   });
   it("خط الأساس 70", () => {
     expect(BASELINE).toBe(70);

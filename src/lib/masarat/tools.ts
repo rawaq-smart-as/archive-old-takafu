@@ -112,6 +112,7 @@ export const RECORD_TOOLS: RecordTool[] = [
       { id: "evidence", label: "اسم تقرير التنفيذ الشاهد على الإنجاز", kind: "text" },
       { id: "donePeriod", label: "الحصة في تقرير التنفيذ", kind: "text" },
       { id: "completionNote", label: "مراجعة تاريخ الإنجاز", kind: "textarea" },
+      { id: "follow", label: "ملاحظة المتابعة", kind: "textarea" },
       { id: "notes", label: "ملاحظات", kind: "textarea" },
     ],
   },

@@ -21,6 +21,7 @@ import { buildCustomLesson, lessonsFor } from "@/lib/masarat/lessons";
 import {
   PLANS_SLOT,
   planApproval,
+  setToolValue,
   addAttachment,
   addPlanEntry,
   applyStudentFile,
@@ -852,6 +853,7 @@ function Workspace({
                 onView("cases");
               }}
               onOpenApproval={() => onView("plans")}
+              onFollow={(id, text) => update((s) => setToolValue(s, "sessions", id, "follow", text, new Date().toISOString()))}
             />
           )}
 
@@ -1040,7 +1042,7 @@ function Workspace({
                     </Button>
                   </div>
                   <ArchiveLog entries={entries} />
-                  <CompletedLessons records={state.tools.records["sessions"] ?? []} studentId={student.id} caseFile={caseData} />
+                  <CompletedLessons records={state.tools.records["sessions"] ?? []} studentId={student.id} caseFile={caseData} onFollow={(id, text) => update((s) => setToolValue(s, "sessions", id, "follow", text, new Date().toISOString()))} />
                   <p className="text-center text-sm text-muted-foreground">
                     تُحفظ كل البيانات تلقائياً على هذا الجهاز. ملفات Word و CSV و PDF تخص الطالبة
                     المختارة فقط.

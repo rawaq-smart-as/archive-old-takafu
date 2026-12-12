@@ -759,6 +759,53 @@ export function completedSessions(records: ToolRecord[], studentId: string, plan
   }).sort((a, b) => (b.values["done"] ?? "").localeCompare(a.values["done"] ?? ""));
 }
 
+export interface SkillFollowUp {
+  skill: string;
+  /** أرقام الأهداف قصيرة المدى المذكورة في حصص المهارة */
+  goal: string;
+  /** حصص المهارة من الأقدم إلى الأحدث؛ documented تعني تنفيذاً مثبتاً بتقرير وشاهد وتاريخ */
+  rows: { record: ToolRecord; date: string; documented: boolean }[];
+  done: number;
+  lastDone: string;
+}
+
+/** سجل متابعة طالبة واحدة في خطة مادة واحدة، مجمّعاً بحسب المهارة؛ لا يحكم بإتقان الهدف. */
+export function followUpBySkill(records: ToolRecord[], studentId: string, planId: string): SkillFollowUp[] {
+  const documented = new Set(completedSessions(records, studentId, planId).map((record) => record.id));
+  const groups = new Map<string, SkillFollowUp>();
+  for (const record of records) {
+    const v = record.values;
+    const skill = (v["lesson"] ?? "").replace(/\s+/g, " ").trim();
+    if (record.studentId !== studentId || !skill || iepPlanOfSubject(v["subject"] ?? "") !== planId) continue;
+    const isDone = documented.has(record.id);
+    const group = groups.get(skill) ?? { skill, goal: "", rows: [], done: 0, lastDone: "" };
+    group.rows.push({ record, date: (isDone ? v["done"] : v["date"]) ?? "", documented: isDone });
+    groups.set(skill, group);
+  }
+  const key = (date: string) => date || "9999";
+  const list = [...groups.values()];
+  for (const group of list) {
+    group.rows.sort((a, b) => key(a.date).localeCompare(key(b.date)));
+    const done = group.rows.filter((row) => row.documented);
+    group.done = done.length;
+    group.lastDone = done.at(-1)?.date ?? "";
+    group.goal = [...new Set(group.rows.map((row) => (row.record.values["goal"] ?? "").trim()).filter(Boolean))].join("، ");
+  }
+  return list.sort((a, b) => key(a.rows[0]?.date ?? "").localeCompare(key(b.rows[0]?.date ?? "")));
+}
+
+/** يكتب قيمة حقل واحد في سجل محفوظ (مثل ملاحظة المتابعة) دون مسّ بقية حقوله. */
+export function setToolValue(state: AppState, toolId: string, id: string, key: string, value: string, now: string): AppState {
+  const list = (state.tools.records[toolId] ?? []).map((record) => {
+    if (record.id !== id) return record;
+    const values = { ...record.values };
+    if (value.trim()) values[key] = value;
+    else delete values[key];
+    return { ...record, values, updatedAt: now };
+  });
+  return { ...state, tools: { ...state.tools, records: { ...state.tools.records, [toolId]: list } } };
+}
+
 /** أسابيع الدراسة من الأحد إلى الخميس ابتداءً من أسبوع تاريخ البداية. */
 export function schoolWeeks(startIso: string, count = 18): { n: number; from: string; to: string }[] {
   const start = asUtc(startIso);

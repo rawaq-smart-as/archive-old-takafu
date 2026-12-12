@@ -107,6 +107,7 @@ export function IepWizard({
   onExport,
   onOpenForm,
   onOpenApproval,
+  onFollow,
 }: {
   student: Student;
   /** خطة المادة المفتوحة: نموذج (9) للغتي أو للرياضيات */
@@ -131,6 +132,8 @@ export function IepWizard({
   onExport: (mode: "pdf" | "word") => void;
   onOpenForm: (formId: string) => void;
   onOpenApproval: () => void;
+  /** حفظ ملاحظة المتابعة على حصة من سجل الحصص */
+  onFollow: (recordId: string, text: string) => void;
 }) {
   const [index, setIndex] = useState(() =>
     Math.max(0, IEP_STEPS.findIndex((item) => item.id === initialStep)),
@@ -290,7 +293,7 @@ export function IepWizard({
         </div>
 
         {(step.id === "goals" || last) && (
-          <CompletedLessons records={sessions} studentId={student.id} planId={formId} caseFile={caseFile} />
+          <CompletedLessons records={sessions} studentId={student.id} planId={formId} caseFile={caseFile} onFollow={onFollow} />
         )}
 
         {step.id === "schedule" && (
