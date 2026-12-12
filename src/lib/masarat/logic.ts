@@ -746,30 +746,44 @@ export function toolRecords(state: AppState, toolId: string, studentId: string |
   return (state.tools.records[toolId] ?? []).filter((record) => record.studentId === studentId);
 }
 
-/** إنجاز تنفيذ موثق، لا إثبات إتقان الهدف؛ التحضير وحده لا يكفي. */
+function validIso(iso: string): boolean {
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? asUtc(iso) : null;
+  return !!date && date.toISOString().slice(0, 10) === iso;
+}
+
+/** تاريخ التحقق والإنجاز لحصة: تاريخ تقرير التنفيذ إن وُجد، وإلا التاريخ المكتوب في ملف التحضير. */
+export function achievementDate(values: Record<string, string>): { date: string; source: "report" | "prep" } | null {
+  const done = values["done"] ?? "";
+  const date = values["date"] ?? "";
+  if (values["report"] === "نعم" && validIso(done)) return { date: done, source: "report" };
+  if ((values["prep"] === "نعم" || values["report"] === "نعم") && validIso(date)) return { date, source: "prep" };
+  return null;
+}
+
+/** حصص الطالبة المتحققة: لها تحضير أو تقرير بتاريخ صحيح؛ الأحدث أولاً. قاعدة المعلمة: تاريخ التحضير هو تاريخ التحقق. */
 export function completedSessions(records: ToolRecord[], studentId: string, planId?: string): ToolRecord[] {
-  return records.filter((record) => {
-    const v = record.values;
-    const done = v["done"] ?? "";
-    const date = asUtc(done);
-    return record.studentId === studentId && v["report"] === "نعم" &&
-      !!v["evidence"]?.trim() && /^\d{4}-\d{2}-\d{2}$/.test(done) &&
-      !!date && date.toISOString().slice(0, 10) === done &&
-      (!planId || iepPlanOfSubject(v["subject"] ?? "") === planId);
-  }).sort((a, b) => (b.values["done"] ?? "").localeCompare(a.values["done"] ?? ""));
+  const when = (record: ToolRecord) => achievementDate(record.values)?.date ?? "";
+  return records
+    .filter(
+      (record) =>
+        record.studentId === studentId &&
+        !!when(record) &&
+        (!planId || iepPlanOfSubject(record.values["subject"] ?? "") === planId),
+    )
+    .sort((a, b) => when(b).localeCompare(when(a)));
 }
 
 export interface SkillFollowUp {
   skill: string;
   /** أرقام الأهداف قصيرة المدى المذكورة في حصص المهارة */
   goal: string;
-  /** حصص المهارة من الأقدم إلى الأحدث؛ documented تعني تنفيذاً مثبتاً بتقرير وشاهد وتاريخ */
+  /** حصص المهارة من الأقدم إلى الأحدث؛ documented تعني متحققة بتاريخ التحضير أو التقرير */
   rows: { record: ToolRecord; date: string; documented: boolean }[];
   done: number;
   lastDone: string;
 }
 
-/** سجل متابعة طالبة واحدة في خطة مادة واحدة، مجمّعاً بحسب المهارة؛ لا يحكم بإتقان الهدف. */
+/** سجل متابعة طالبة واحدة في خطة مادة واحدة، مجمّعاً بحسب المهارة. */
 export function followUpBySkill(records: ToolRecord[], studentId: string, planId: string): SkillFollowUp[] {
   const documented = new Set(completedSessions(records, studentId, planId).map((record) => record.id));
   const groups = new Map<string, SkillFollowUp>();
@@ -779,7 +793,7 @@ export function followUpBySkill(records: ToolRecord[], studentId: string, planId
     if (record.studentId !== studentId || !skill || iepPlanOfSubject(v["subject"] ?? "") !== planId) continue;
     const isDone = documented.has(record.id);
     const group = groups.get(skill) ?? { skill, goal: "", rows: [], done: 0, lastDone: "" };
-    group.rows.push({ record, date: (isDone ? v["done"] : v["date"]) ?? "", documented: isDone });
+    group.rows.push({ record, date: achievementDate(v)?.date ?? v["date"] ?? "", documented: isDone });
     groups.set(skill, group);
   }
   const key = (date: string) => date || "9999";
@@ -919,6 +933,34 @@ export function studentTimetable(
         const text = (caseFile[planId]?.[tableKey(gridId, day, period)] ?? "").trim();
         return text ? [{ planId, text }] : [];
       }),
+    ),
+  );
+}
+
+export interface TeacherSlot {
+  studentId: string;
+  name: string;
+  planId: string;
+  text: string;
+}
+
+/** جدول المعلمة الأسبوعي: يجمع جداول حصص المواد من خطط كل الطالبات (يوم × حصة)، ولا يُخزَّن. */
+export function teacherTimetable(
+  students: readonly Student[],
+  caseFiles: Record<string, Record<string, Record<string, string>>>,
+  planIds: readonly string[],
+  gridId: string,
+  days: number,
+  periods: number,
+): TeacherSlot[][][] {
+  return Array.from({ length: days }, (_, day) =>
+    Array.from({ length: periods }, (_, period) =>
+      students.flatMap((student) =>
+        planIds.flatMap((planId) => {
+          const text = (caseFiles[student.id]?.[planId]?.[tableKey(gridId, day, period)] ?? "").trim();
+          return text ? [{ studentId: student.id, name: student.name, planId, text }] : [];
+        }),
+      ),
     ),
   );
 }

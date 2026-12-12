@@ -24,7 +24,15 @@ export type SectionId =
   | "distribution"
   | "assistant"
   | "about"
-  | "survey";
+  | "survey"
+  | "contact"
+  | "meetings"
+  | "teacher-table"
+  | "exit"
+  | "transfer"
+  | "tasks"
+  | "events"
+  | "reinforce";
 
 export interface SectionInfo {
   id: SectionId;
@@ -33,6 +41,8 @@ export interface SectionInfo {
   hint: string;
   /** أقسام تخص الطالبة المختارة ويظهر فوقها شريط اختيار الطالبة */
   student: boolean;
+  /** بند يُفتح من بطاقات «ملفات العمل» ولا يظهر في القائمة الجانبية */
+  hub?: true;
 }
 
 export const SECTIONS: SectionInfo[] = [
@@ -53,6 +63,45 @@ export const SECTIONS: SectionInfo[] = [
   { id: "assistant", label: "المساعد", icon: "💬", hint: "إجابات جاهزة عن استخدام المنصة وحفظ الملفات", student: false },
   { id: "about", label: "عن المنصة", icon: "ℹ️", hint: "ترتيب العمل المقترح وملاحظات المنصة", student: false },
   { id: "survey", label: "الاستبيان", icon: "⭐", hint: "تقييمكِ للمنصة وملاحظاتكِ", student: false },
+  { id: "contact", label: "تواصل معلمة صعوبات التعلم", icon: "💬", hint: "", student: false, hub: true },
+  { id: "meetings", label: "جدول اجتماعات فريق العمل", icon: "🗓️", hint: "", student: false, hub: true },
+  { id: "teacher-table", label: "جدول المعلمة", icon: "🗓️", hint: "", student: false, hub: true },
+  { id: "exit", label: "تسهيل خروج طالبة", icon: "🚪", hint: "", student: true, hub: true },
+  { id: "transfer", label: "انتقال طالبة", icon: "🔁", hint: "", student: true, hub: true },
+  { id: "tasks", label: "منظم المهام", icon: "✅", hint: "", student: false, hub: true },
+  { id: "events", label: "تقارير الفعاليات", icon: "📣", hint: "", student: false, hub: true },
+  { id: "reinforce", label: "التعزيز", icon: "🏅", hint: "", student: true, hub: true },
+];
+
+/** بطاقة في صفحة «ملفات العمل»: تفتح قسماً من المنصة أو نموذجاً في ملف حالة الطالبة المختارة. */
+export interface HubCard {
+  title: string;
+  hint: string;
+  /** مفتاح الأيقونة في icons.tsx */
+  icon: string;
+  target: { view: SectionId } | { form: string };
+}
+
+export const WORK_HUB: HubCard[] = [
+  { title: "الاختبارات التشخيصية", hint: "نتائج اختبارات القراءة والإملاء والرياضيات لكل طالبة", icon: "tests", target: { view: "tests" } },
+  { title: "تواصل معلمة صعوبات التعلم", hint: "توثيق تواصلكِ مع المعلمات وأولياء الأمور والجهات", icon: "contact", target: { view: "contact" } },
+  { title: "التقييم والتشخيص", hint: "نموذج (3): بيانات الطالبة ونتائج القياس والتشخيص", icon: "assessment", target: { form: "assessment" } },
+  { title: "تقرير الأهلية للخدمات", hint: "نموذج (8): قرار القبول في البرنامج أو الاستبعاد", icon: "eligibility", target: { form: "eligibility" } },
+  { title: "جدول اجتماعات فريق العمل", hint: "مواعيد اجتماعات الفريق وموضوعاتها", icon: "meetings", target: { view: "meetings" } },
+  { title: "محضر اجتماع فريق العمل", hint: "قوالب المحاضر وقراراتها ومهامها", icon: "minutes", target: { view: "minutes" } },
+  { title: "جدول المعلمة", hint: "جدولكِ الأسبوعي مجموعاً من جداول حصص الطالبات", icon: "teacher-table", target: { view: "teacher-table" } },
+  { title: "تسهيل خروج طالبة", hint: "تعبئة بيانات الخروج وحفظها في أرشيف الطالبة", icon: "exit", target: { view: "exit" } },
+  { title: "تقويم البرنامج التربوي الفردي", hint: "نموذج (10): مراجعة أهداف الخطة وتقويمها", icon: "iep-review", target: { form: "iep-review" } },
+  { title: "التقرير النهائي للبرنامج", hint: "نموذج (14): استمرار حاجة الطالبة للبرنامج أو عدمها", icon: "final", target: { form: "final" } },
+  { title: "تقرير فني عن حالة الطالبة", hint: "نموذج (4): التوصية بالإحالة للقياس والتشخيص", icon: "technical-report", target: { form: "technical-report" } },
+  { title: "تحويل طالبة للقياس والتشخيص", hint: "نموذج (6): خطاب التحويل لإجراء القياس", icon: "diagnosis-referral", target: { form: "diagnosis-referral" } },
+  { title: "طلب ولي الأمر للقياس والتشخيص", hint: "نموذج (7): طلب ولي الأمر إجراء القياس", icon: "guardian-request", target: { form: "guardian-request" } },
+  { title: "انتقال طالبة", hint: "ملخص حالتها ومهاراتها المجتازة عند انتقالها", icon: "transfer", target: { view: "transfer" } },
+  { title: "توزيع الأسابيع", hint: "توزيع الدروس على الأسابيع وتحضيرها", icon: "distribution", target: { view: "distribution" } },
+  { title: "منظم المهام", hint: "مهامكِ ومواعيدها وحالة إنجازها", icon: "tasks", target: { view: "tasks" } },
+  { title: "تقارير الفعاليات", hint: "توثيق الفعاليات والأنشطة التي نفّذتِها", icon: "events", target: { view: "events" } },
+  { title: "التعزيز", hint: "ما قُدّم للطالبة من تعزيز وأثره", icon: "reinforce", target: { view: "reinforce" } },
+  { title: "التطوير المهني", hint: "الدورات والورش وتقاريرها", icon: "development", target: { view: "development" } },
 ];
 
 export function isSectionId(value: unknown): value is SectionId {
@@ -68,7 +117,20 @@ export interface ToolField {
 }
 
 export interface RecordTool {
-  id: "minutes" | "development" | "tests" | "curriculum" | "distribution" | "sessions";
+  id:
+    | "minutes"
+    | "development"
+    | "tests"
+    | "curriculum"
+    | "distribution"
+    | "sessions"
+    | "contact"
+    | "meetings"
+    | "exit"
+    | "transfer"
+    | "tasks"
+    | "events"
+    | "reinforce";
   title: string;
   icon: string;
   intro: string;
@@ -141,6 +203,13 @@ export const RECORD_TOOLS: RecordTool[] = [
           "ختام الفصل الدراسي",
           "اجتماع عاجل لحالة",
           "اجتماع عام",
+          "اجتماع تعريفي بالبرنامج",
+          "اجتماع تمهيدي لبداية العام",
+          "تراجع مستوى طالبة",
+          "استبعاد من البرنامج وإحالة",
+          "آلية التقويم في المواد",
+          "دعم الطالبة داخل الفصل",
+          "إقناع ولي الأمر بالالتحاق بالبرنامج",
         ],
       },
       { id: "date", label: "تاريخ الاجتماع", kind: "date" },
@@ -240,6 +309,148 @@ export const RECORD_TOOLS: RecordTool[] = [
         placeholder: "السؤال | خيار | خيار | رقم الإجابة الصحيحة",
       },
       { id: "done", label: "تاريخ التنفيذ (يُحفظ منجزاً)", kind: "date" },
+    ],
+  },
+  {
+    id: "contact",
+    title: "تواصل معلمة صعوبات التعلم",
+    icon: "💬",
+    intro: "وثّقي كل تواصل: مع من كان، وبأي وسيلة، وما نتيجته.",
+    addLabel: "تواصل جديد",
+    titleFields: ["party", "date"],
+    perStudent: false,
+    keepHistory: false,
+    fields: [
+      { id: "date", label: "التاريخ", kind: "date" },
+      { id: "teacher", label: "اسم معلمة صعوبات التعلم", kind: "text" },
+      { id: "student", label: "اسم الطالبة (اختياري)", kind: "text" },
+      { id: "grade", label: "الصف", kind: "select", options: GRADE_NAMES },
+      { id: "subject", label: "المادة", kind: "select", options: SUBJECT_NAMES },
+      { id: "party", label: "الطرف الذي تم التواصل معه", kind: "text" },
+      {
+        id: "role",
+        label: "صفة الطرف",
+        kind: "select",
+        options: ["ولي الأمر", "معلمة المادة", "الموجهة الطلابية", "مديرة المدرسة", "المشرفة التربوية", "جهة أخرى"],
+      },
+      {
+        id: "method",
+        label: "طريقة التواصل",
+        kind: "select",
+        options: ["حضوري", "اتصال هاتفي", "رسالة نصية", "وسيلة تواصل اجتماعي", "بريد إلكتروني", "اجتماع عن بُعد"],
+      },
+      { id: "topic", label: "موضوع التواصل", kind: "textarea" },
+      { id: "result", label: "ما تم الاتفاق عليه", kind: "textarea" },
+    ],
+  },
+  {
+    id: "meetings",
+    title: "جدول اجتماعات فريق العمل",
+    icon: "🗓️",
+    intro: "مواعيد اجتماعات الفريق. بعد الاجتماع دوّني محضره من «محضر اجتماع فريق العمل».",
+    addLabel: "إضافة اجتماع",
+    titleFields: ["topic", "date"],
+    perStudent: false,
+    keepHistory: false,
+    fields: [
+      { id: "date", label: "تاريخ الاجتماع", kind: "date" },
+      { id: "time", label: "الوقت", kind: "text", placeholder: "مثال: الحصة الرابعة أو 10:30" },
+      { id: "topic", label: "موضوع الاجتماع", kind: "text" },
+      { id: "place", label: "المكان", kind: "text" },
+      { id: "attendees", label: "المدعوّات", kind: "textarea", placeholder: "اسم في كل سطر" },
+      { id: "notes", label: "ملاحظات", kind: "textarea" },
+    ],
+  },
+  {
+    id: "exit",
+    title: "تسهيل خروج طالبة",
+    icon: "🚪",
+    intro: "عبّئي بيانات خروج الطالبة المختارة. كل ما تحفظينه يبقى هنا أرشيفاً لخطابات خروجها.",
+    addLabel: "خروج جديد",
+    titleFields: ["reason", "date"],
+    perStudent: true,
+    keepHistory: false,
+    draftNote: "صياغة المنصة وليست النموذج الرسمي؛ بانتظار التحقق من النموذج المعتمد.",
+    fields: [
+      { id: "date", label: "تاريخ الخروج", kind: "date" },
+      { id: "period", label: "الحصة", kind: "select", options: ["1", "2", "3", "4", "5", "6", "7"] },
+      { id: "time", label: "وقت الخروج", kind: "text" },
+      { id: "reason", label: "سبب الخروج", kind: "text" },
+      { id: "receiver", label: "اسم المستلم", kind: "text" },
+      { id: "relation", label: "صلته بالطالبة", kind: "text" },
+      { id: "returned", label: "هل عادت في اليوم نفسه؟", kind: "select", options: ["نعم", "لا"] },
+      { id: "notes", label: "ملاحظات", kind: "textarea" },
+    ],
+  },
+  {
+    id: "transfer",
+    title: "انتقال طالبة",
+    icon: "🔁",
+    intro: "ملخص حالة الطالبة المختارة عند انتقالها إلى مدرسة أو مرحلة أخرى، مع مهاراتها المجتازة.",
+    addLabel: "نموذج انتقال",
+    titleFields: ["to", "date"],
+    perStudent: true,
+    keepHistory: true,
+    draftNote: "صياغة المنصة وليست النموذج الرسمي؛ بانتظار التحقق من النموذج المعتمد.",
+    fields: [
+      { id: "date", label: "تاريخ الانتقال", kind: "date" },
+      { id: "to", label: "المدرسة أو المرحلة المنتقلة إليها", kind: "text" },
+      { id: "reason", label: "سبب الانتقال", kind: "text" },
+      { id: "summary", label: "ملخص حالة الطالبة", kind: "textarea" },
+      { id: "passed", label: "المهارات المجتازة", kind: "textarea", placeholder: "مهارة في كل سطر" },
+      { id: "remaining", label: "المهارات المتبقية", kind: "textarea", placeholder: "مهارة في كل سطر" },
+      { id: "advice", label: "توصيات للمعلمة المستقبِلة", kind: "textarea" },
+    ],
+  },
+  {
+    id: "tasks",
+    title: "منظم المهام",
+    icon: "✅",
+    intro: "مهامكِ ومواعيدها. غيّري الحالة عند الإنجاز.",
+    addLabel: "مهمة جديدة",
+    titleFields: ["task", "status"],
+    perStudent: false,
+    keepHistory: false,
+    fields: [
+      { id: "task", label: "المهمة", kind: "text" },
+      { id: "due", label: "موعد الإنجاز", kind: "date" },
+      { id: "status", label: "الحالة", kind: "select", options: ["لم تبدأ", "جارية", "منجزة"] },
+      { id: "notes", label: "ملاحظات", kind: "textarea" },
+    ],
+  },
+  {
+    id: "events",
+    title: "تقارير الفعاليات",
+    icon: "📣",
+    intro: "وثّقي كل فعالية أو نشاط نفّذتِه: هدفه والمستفيدات منه وموجز عمّا تم.",
+    addLabel: "تقرير فعالية",
+    titleFields: ["title", "date"],
+    perStudent: false,
+    keepHistory: false,
+    fields: [
+      { id: "title", label: "اسم الفعالية", kind: "text" },
+      { id: "date", label: "التاريخ", kind: "date" },
+      { id: "place", label: "المكان", kind: "text" },
+      { id: "audience", label: "الفئة المستفيدة", kind: "text" },
+      { id: "goals", label: "أهداف الفعالية", kind: "textarea" },
+      { id: "summary", label: "موجز ما تم", kind: "textarea" },
+    ],
+  },
+  {
+    id: "reinforce",
+    title: "التعزيز",
+    icon: "🏅",
+    intro: "ما قُدّم للطالبة المختارة من تعزيز، ولأي سلوك أو مهارة، وأثره عليها.",
+    addLabel: "تعزيز جديد",
+    titleFields: ["behavior", "date"],
+    perStudent: true,
+    keepHistory: false,
+    fields: [
+      { id: "date", label: "التاريخ", kind: "date" },
+      { id: "behavior", label: "السلوك أو المهارة المعزَّزة", kind: "text" },
+      { id: "type", label: "نوع التعزيز", kind: "select", options: ["معنوي", "مادي", "رمزي (نجوم أو نقاط)", "نشاط مفضّل"] },
+      { id: "details", label: "تفاصيل التعزيز", kind: "text" },
+      { id: "effect", label: "أثره على الطالبة", kind: "textarea" },
     ],
   },
 ];

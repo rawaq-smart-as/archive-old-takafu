@@ -1,4 +1,4 @@
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowRight, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 
@@ -6,10 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { DAY_PERIODS, IEP_GRID_ID } from "@/lib/masarat/caseForms";
+import { DAY_PERIODS, IEP_GRID_ID, IEP_PLANS, SCHOOL_DAYS } from "@/lib/masarat/caseForms";
 import {
   sessionSchedule,
-  completedSessions,
+  achievementDate,
+  teacherTimetable,
   approvePlan,
   cancelApproval,
   dayName,
@@ -29,6 +30,7 @@ import {
   RECORD_TOOLS,
   SECTIONS,
   SURVEY_STATEMENTS,
+  WORK_HUB,
   WORK_ORDER,
 } from "@/lib/masarat/tools";
 import type { RecordTool, SectionId, ToolField } from "@/lib/masarat/tools";
@@ -43,6 +45,7 @@ import type {
 import { cn } from "@/lib/utils";
 
 import { QuizGame } from "./Games";
+import { SectionIcon } from "./icons";
 import { Section } from "./parts";
 
 type Update = (fn: (state: AppState) => AppState) => void;
@@ -54,15 +57,17 @@ function newId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-/** القائمة الجانبية: ثابتة على جانب الصفحة في الشاشات الواسعة، وشريط أفقي يُمرَّر في الجوال. */
+/** القائمة الجانبية: عمود أبيض بصفوف (أيقونة + اسم) في الشاشات الواسعة، وشريط أفقي يُمرَّر في الجوال. */
 export function Rail({ view, onView }: { view: SectionId; onView: (view: SectionId) => void }) {
+  const inHub = SECTIONS.some((section) => section.id === view && section.hub);
   return (
     <nav
       aria-label="أقسام المنصة"
-      className="no-print z-40 flex gap-1 overflow-x-auto bg-primary p-1.5 text-primary-foreground md:fixed md:inset-y-0 md:start-0 md:w-24 md:flex-col md:overflow-x-hidden md:overflow-y-auto"
+      className="no-print z-40 flex gap-1 overflow-x-auto border-b bg-card p-1.5 md:fixed md:inset-y-0 md:start-0 md:w-52 md:flex-col md:overflow-x-hidden md:overflow-y-auto md:border-b-0 md:border-e md:p-3"
     >
-      {SECTIONS.map((section) => {
-        const active = section.id === view;
+      <p className="hidden px-2 pb-2 text-lg font-extrabold text-primary md:block">منصة تكافؤ</p>
+      {SECTIONS.filter((section) => !section.hub).map((section) => {
+        const active = section.id === view || (inHub && section.id === "workfiles");
         return (
           <button
             key={section.id}
@@ -70,13 +75,11 @@ export function Rail({ view, onView }: { view: SectionId; onView: (view: Section
             aria-current={active ? "page" : undefined}
             onClick={() => onView(section.id)}
             className={cn(
-              "flex min-w-18 shrink-0 flex-col items-center gap-0.5 rounded-xl px-1.5 py-2 text-xs font-bold leading-tight transition-colors",
-              active ? "bg-primary-foreground text-primary" : "hover:bg-primary-foreground/15",
+              "flex min-w-18 shrink-0 flex-col items-center gap-1 rounded-xl px-2 py-2 text-xs font-bold leading-tight transition-colors md:min-w-0 md:flex-row md:gap-2.5 md:px-3 md:text-start md:text-sm",
+              active ? "bg-primary text-primary-foreground" : "text-foreground hover:bg-primary-soft",
             )}
           >
-            <span className="text-xl" aria-hidden="true">
-              {section.icon}
-            </span>
+            <SectionIcon id={section.id} className={active ? "" : "text-muted-foreground"} />
             {section.label}
           </button>
         );
@@ -85,30 +88,27 @@ export function Rail({ view, onView }: { view: SectionId; onView: (view: Section
   );
 }
 
+const CARD_CLASS =
+  "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-2xl border bg-card p-4 text-start shadow-soft transition-transform hover:-translate-y-0.5 hover:border-primary motion-reduce:transition-none motion-reduce:hover:translate-y-0";
+
+function IconCard({ icon, title, hint, onClick }: { icon: string; title: string; hint: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className={CARD_CLASS}>
+      <SectionIcon id={icon} tile />
+      <span className="min-w-0">
+        <span className="block text-base font-extrabold leading-snug">{title}</span>
+        <span className="block text-sm leading-relaxed text-muted-foreground">{hint}</span>
+      </span>
+    </button>
+  );
+}
+
 /** بطاقات الأدوات في الصفحة الرئيسية. */
 export function HomeCards({ onView }: { onView: (view: SectionId) => void }) {
   return (
     <section aria-label="أدوات المنصة" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      {SECTIONS.filter((section) => section.id !== "home").map((section) => (
-        <button
-          key={section.id}
-          type="button"
-          onClick={() => onView(section.id)}
-          className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-2xl border bg-card p-4 text-start shadow-soft transition-transform hover:-translate-y-0.5 hover:border-primary motion-reduce:transition-none motion-reduce:hover:translate-y-0"
-        >
-          <span
-            className="grid size-12 place-items-center rounded-xl bg-primary-soft text-2xl"
-            aria-hidden="true"
-          >
-            {section.icon}
-          </span>
-          <span className="min-w-0">
-            <span className="block text-lg font-extrabold">{section.label}</span>
-            <span className="block text-sm leading-relaxed text-muted-foreground">
-              {section.hint}
-            </span>
-          </span>
-        </button>
+      {SECTIONS.filter((section) => section.id !== "home" && !section.hub).map((section) => (
+        <IconCard key={section.id} icon={section.id} title={section.label} hint={section.hint} onClick={() => onView(section.id)} />
       ))}
     </section>
   );
@@ -306,9 +306,9 @@ function RecordsTool({
                   <div className="min-w-0">
                     <p className="font-bold">
                       {recordTitle(tool, record)}
-                      {record.values["done"] && (tool.id !== "sessions" || completedSessions([record], student.id).length > 0) && (
+                      {(tool.id === "sessions" ? achievementDate(record.values)?.date : record.values["done"]) && (
                         <span className="ms-2 rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">
-                          منجز {record.values["done"]}
+                          منجز {tool.id === "sessions" ? achievementDate(record.values)?.date : record.values["done"]}
                         </span>
                       )}
                     </p>
@@ -401,6 +401,105 @@ function RecordsTool({
   );
 }
 
+type OpenForm = (formId: string) => void;
+
+/** بطاقات «ملفات العمل»: كل بطاقة تفتح بنداً من المنصة أو نموذجاً في ملف حالة الطالبة المختارة. */
+function WorkHub({ student, onView, onOpenForm }: { student: Student; onView: (view: SectionId) => void; onOpenForm: OpenForm }) {
+  return (
+    <section aria-label="بنود ملفات العمل" className="space-y-2">
+      <p className="text-sm text-muted-foreground">
+        اضغطي أي بطاقة لفتحها. البطاقات التي فيها رقم نموذج تفتح النموذج في ملف حالة الطالبة المختارة: {student.name}.
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {WORK_HUB.map((card) => {
+          const target = card.target;
+          return (
+            <IconCard
+              key={card.title}
+              icon={card.icon}
+              title={card.title}
+              hint={card.hint}
+              onClick={() => ("view" in target ? onView(target.view) : onOpenForm(target.form))}
+            />
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/** جدول المعلمة الأسبوعي، مجموعاً من جداول حصص المواد في خطط الطالبات. */
+function TeacherTable({ state }: { state: AppState }) {
+  const [names, setNames] = useState(true);
+  const table = teacherTimetable(
+    state.students,
+    state.caseFiles,
+    IEP_PLANS.map((plan) => plan.formId),
+    IEP_GRID_ID,
+    SCHOOL_DAYS.length,
+    DAY_PERIODS,
+  );
+  const empty = table.flat(2).length === 0;
+  return (
+    <Section icon="🗓️" title="جدول المعلمة">
+      <p className="leading-relaxed text-muted-foreground">
+        يُبنى تلقائياً من جدول حصص كل مادة في «الخطة الفردية» لكل طالبة. لتعديله عدّلي جدول الحصص في خطة الطالبة.
+      </p>
+      <label className="mt-2 flex cursor-pointer items-center gap-2 font-medium">
+        <input type="checkbox" className="size-5 accent-primary" checked={names} onChange={(e) => setNames(e.target.checked)} />
+        إظهار أسماء الطالبات مع الحصص
+      </label>
+      {empty ? (
+        <p className="mt-3 rounded-xl bg-muted p-3">لا توجد حصص في جداول الطالبات بعد.</p>
+      ) : (
+        <div className="mt-3 overflow-x-auto rounded-xl border">
+          <table className="w-full min-w-[44rem] border-collapse text-sm">
+            <thead>
+              <tr className="bg-muted">
+                <th className="p-2 text-start font-bold">اليوم</th>
+                {Array.from({ length: DAY_PERIODS }, (_, p) => (
+                  <th key={p} className="p-2 text-start font-bold">
+                    الحصة {p + 1}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {table.map((row, day) => (
+                <tr key={day} className="border-t align-top">
+                  <th scope="row" className="whitespace-nowrap p-2 text-start">
+                    {SCHOOL_DAYS[day]}
+                  </th>
+                  {row.map((slots, p) => {
+                    const subjects = [...new Set(slots.map((slot) => slot.planId))];
+                    return (
+                      <td key={p} className={cn("p-2", slots.length > 0 && "bg-primary-soft")}>
+                        {names
+                          ? slots.map((slot) => (
+                              <p key={`${slot.studentId}-${slot.planId}`} className="leading-snug">
+                                <strong>{IEP_PLANS.find((plan) => plan.formId === slot.planId)?.label}</strong>
+                                <br />
+                                {slot.name}
+                              </p>
+                            ))
+                          : subjects.map((planId) => (
+                              <p key={planId} className="font-bold leading-snug">
+                                {IEP_PLANS.find((plan) => plan.formId === planId)?.label}
+                              </p>
+                            ))}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Section>
+  );
+}
+
 function WorkFiles({ state, update }: { state: AppState; update: Update }) {
   const items: ChecklistItem[] =
     state.tools.checklist ??
@@ -415,7 +514,7 @@ function WorkFiles({ state, update }: { state: AppState; update: Update }) {
     setLabel("");
   };
   return (
-    <Section icon="🗂️" title="ملفات العمل">
+    <Section icon="🗂️" title="قائمة متابعة ملفات العمل">
       <p className="font-bold" role="status">
         أُنجز {done} من {items.length}
       </p>
@@ -947,24 +1046,45 @@ export function ToolView({
   state,
   update,
   student,
+  onView,
+  onOpenForm,
 }: {
   view: SectionId;
   state: AppState;
   update: Update;
   student: Student;
+  onView: (view: SectionId) => void;
+  onOpenForm: OpenForm;
 }) {
+  const hub = SECTIONS.some((section) => section.id === view && section.hub);
+  const back = hub && (
+    <Button variant="outline" onClick={() => onView("workfiles")}>
+      <ArrowRight aria-hidden="true" />
+      العودة إلى ملفات العمل
+    </Button>
+  );
   const tool = RECORD_TOOLS.find((item) => item.id === view);
   if (tool)
     return (
-      <RecordsTool
-        key={`${tool.id}-${student.id}`}
-        tool={tool}
-        state={state}
-        update={update}
-        student={student}
-      />
+      <>
+        {back}
+        <RecordsTool key={`${tool.id}-${student.id}`} tool={tool} state={state} update={update} student={student} />
+      </>
     );
-  if (view === "workfiles") return <WorkFiles state={state} update={update} />;
+  if (view === "teacher-table")
+    return (
+      <>
+        {back}
+        <TeacherTable state={state} />
+      </>
+    );
+  if (view === "workfiles")
+    return (
+      <>
+        <WorkHub student={student} onView={onView} onOpenForm={onOpenForm} />
+        <WorkFiles state={state} update={update} />
+      </>
+    );
   if (view === "calendar") return <CalendarTool state={state} update={update} />;
   if (view === "survey") return <SurveyTool state={state} update={update} />;
   if (view === "about") return <AboutTool />;

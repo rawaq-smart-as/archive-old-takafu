@@ -6,6 +6,8 @@ import {
   fieldsProgress,
   sessionSchedule,
   completedSessions,
+  teacherTimetable,
+  achievementDate,
   followUpBySkill,
   setToolValue,
   studentTimetable,
@@ -69,30 +71,43 @@ function measured(state: AppState): AppState {
 }
 
 describe("مؤشر تكافؤ الفرص", () => {
-  it("لا يعد التحضير إنجازاً ويشترط تقريراً وشاهداً وتاريخاً صحيحاً ويفصل الطالبات والمواد", () => {
-    const r = { id: "r1", studentId: "s1", updatedAt: "", history: [], values: { subject: "الرياضيات", prep: "نعم", report: "نعم", evidence: "تقرير التنفيذ.pdf", done: "2026-11-16" } };
+  it("تاريخ ملف التحضير هو تاريخ التحقق والإنجاز، وتاريخ التقرير يتقدم عليه، ويفصل الطالبات والمواد", () => {
+    const r = { id: "r1", studentId: "s1", updatedAt: "", history: [], values: { subject: "الرياضيات", prep: "نعم", date: "2026-11-16" } };
     expect(completedSessions([r], "s1", "iep-math")).toEqual([r]);
     expect(completedSessions([r], "s2")).toEqual([]);
     expect(completedSessions([r], "s1", "iep")).toEqual([]);
-    for (const change of [{ report: "" }, { evidence: "" }, { done: "" }, { done: "2026-02-30" }]) {
+    expect(achievementDate(r.values)).toEqual({ date: "2026-11-16", source: "prep" });
+    expect(achievementDate({ ...r.values, report: "نعم", done: "2026-11-18" })).toEqual({ date: "2026-11-18", source: "report" });
+    for (const change of [{ prep: "" }, { date: "" }, { date: "2026-02-30" }]) {
       expect(completedSessions([{ ...r, values: { ...r.values, ...change } }], "s1")).toEqual([]);
     }
   });
-  it("سجل المتابعة يجمع حصص الطالبة بحسب المهارة لكل مادة ولا يعد التحضير إنجازاً", () => {
+  it("سجل المتابعة يجمع حصص الطالبة بحسب المهارة لكل مادة بتاريخ تحققها", () => {
     const rec = (id: string, values: Record<string, string>, studentId = "s1") => ({ id, studentId, updatedAt: "", history: [], values });
-    const done = { report: "نعم", evidence: "تقرير.pdf" };
     const records = [
       rec("a", { subject: "لغتي الخالدة", lesson: "المثنى", date: "2026-10-28", prep: "نعم", goal: "2" }),
-      rec("b", { subject: "لغتي الخالدة", lesson: " المثنى ", date: "2026-11-01", done: "2026-11-03", goal: "2", ...done }),
-      rec("c", { subject: "لغتي الخالدة", lesson: "الحال", date: "2026-10-20", done: "2026-10-20", ...done }),
-      rec("d", { subject: "الرياضيات", lesson: "الجمع", date: "2026-10-21", done: "2026-10-21", ...done }),
-      rec("e", { subject: "لغتي الخالدة", lesson: "المثنى", date: "2026-10-28", ...done }, "s2"),
+      rec("b", { subject: "لغتي الخالدة", lesson: " المثنى ", date: "2026-11-01", done: "2026-11-03", goal: "2", report: "نعم" }),
+      rec("c", { subject: "لغتي الخالدة", lesson: "الحال", date: "2026-10-20" }),
+      rec("d", { subject: "الرياضيات", lesson: "الجمع", date: "2026-10-21", prep: "نعم" }),
+      rec("e", { subject: "لغتي الخالدة", lesson: "المثنى", date: "2026-10-28", prep: "نعم" }, "s2"),
     ];
     const log = followUpBySkill(records, "s1", "iep");
     expect(log.map((g) => g.skill)).toEqual(["الحال", "المثنى"]);
-    expect(log[1]).toMatchObject({ goal: "2", done: 1, lastDone: "2026-11-03" });
-    expect(log[1]?.rows.map((row) => [row.record.id, row.documented])).toEqual([["a", false], ["b", true]]);
+    expect(log[0]).toMatchObject({ done: 0, lastDone: "" });
+    expect(log[1]).toMatchObject({ goal: "2", done: 2, lastDone: "2026-11-03" });
+    expect(log[1]?.rows.map((row) => [row.record.id, row.date])).toEqual([["a", "2026-10-28"], ["b", "2026-11-03"]]);
     expect(followUpBySkill(records, "s1", "iep-math").map((g) => g.skill)).toEqual(["الجمع"]);
+  });
+  it("جدول المعلمة يجمع حصص كل الطالبات من جداول موادهن في اليوم والحصة نفسيهما", () => {
+    const students: Student[] = [
+      { id: "s1", name: "أ", grade: "أول متوسط" },
+      { id: "s2", name: "ب", grade: "ثالث متوسط" },
+    ];
+    const files = { s1: { iep: { "grid.0.1": "غرفة المصادر" } }, s2: { "iep-math": { "grid.0.1": "الفصل" }, iep: { "grid.4.6": "المصادر" } } };
+    const table = teacherTimetable(students, files, ["iep", "iep-math"], "grid", 5, 7);
+    expect(table[0]?.[1]?.map((slot) => [slot.name, slot.planId])).toEqual([["أ", "iep"], ["ب", "iep-math"]]);
+    expect(table[4]?.[6]).toHaveLength(1);
+    expect(table.flat(2)).toHaveLength(3);
   });
   it("ملاحظة المتابعة تُكتب في حصتها وحدها دون مسّ بقية الحقول", () => {
     let state = saveToolRecord(defaultState(), "sessions", { id: "x", studentId: "s1", values: { lesson: "المثنى" } }, false, "t1");

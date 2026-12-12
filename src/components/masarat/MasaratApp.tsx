@@ -75,6 +75,7 @@ import {
   StrategyBloom,
 } from "./LessonContent";
 import { AgentCard, ArchiveLog, IndexCard, MeasureCards, Report, WritingNotes } from "./Progress";
+import { SectionIcon } from "./icons";
 import { Smartboard } from "./Smartboard";
 import { HomeCards, PlanApprovalCard, Rail, ToolView } from "./Tools";
 
@@ -592,7 +593,7 @@ function Workspace({
           }}
         />
       )}
-      <div className={cn("no-print", !preview && "md:ms-24")}>
+      <div className={cn("no-print", !preview && "md:ms-52")}>
         <header className="z-30 border-b bg-card/95 backdrop-blur sm:sticky sm:top-0">
           <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-6">
             <div className="flex min-w-0 items-center gap-2">
@@ -673,7 +674,7 @@ function Workspace({
         <main className="mx-auto w-full max-w-6xl space-y-4 px-3 py-4 sm:px-6 sm:py-6">
           {!preview && view !== "home" && (
             <h1 className="flex items-center gap-2 text-2xl font-extrabold">
-              <span aria-hidden="true">{sectionInfo?.icon}</span>
+              <SectionIcon id={view} tile className="size-10" />
               {sectionInfo?.label}
             </h1>
           )}
@@ -802,7 +803,19 @@ function Workspace({
             </p>
           )}
 
-          {!preview && <ToolView view={view} state={state} update={update} student={student} />}
+          {!preview && (
+            <ToolView
+              view={view}
+              state={state}
+              update={update}
+              student={student}
+              onView={onView}
+              onOpenForm={(formId) => {
+                setCaseForm(formId);
+                onView("cases");
+              }}
+            />
+          )}
 
           {!preview && (view === "cases" || view === "students") && (
             <CaseFile

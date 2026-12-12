@@ -1,5 +1,5 @@
 import { DAY_PERIODS, IEP_GRID_ID, IEP_PLANS } from "@/lib/masarat/caseForms";
-import { dayName, followUpBySkill, hijriDate, sessionSchedule } from "@/lib/masarat/logic";
+import { achievementDate, dayName, followUpBySkill, hijriDate, sessionSchedule } from "@/lib/masarat/logic";
 import type { ToolRecord } from "@/lib/masarat/types";
 
 /** سجل متابعة الطالبة: حصص كل مهارة في خطة كل مادة، بتاريخ تنفيذها وشاهدها وملاحظة المتابعة. */
@@ -24,8 +24,8 @@ export function CompletedLessons({
       <div>
         <h3 className="text-lg font-bold">📋 سجل المتابعة بحسب المهارة</h3>
         <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-          كل مهارة وتحتها حصصها من قسم «الحصص». «منجزة» تعني أن تنفيذ الدرس مثبت بتقريره وتاريخه، وليست حكماً بإتقان
-          الهدف. التحضير وحده لا يُحتسب إنجازاً.
+          كل مهارة وتحتها حصصها من قسم «الحصص». تاريخ التحقق والإنجاز هو التاريخ المكتوب في ملف التحضير المرفق، وإن
+          وُجد تقرير تنفيذ بتاريخه فتاريخ التقرير.
         </p>
       </div>
       {plans.map((plan) => {
@@ -34,7 +34,7 @@ export function CompletedLessons({
         return (
           <div key={plan.formId} className="space-y-2">
             <h4 className="font-bold text-primary">
-              <span aria-hidden="true">{plan.icon}</span> {plan.label} — {done} من {skills.length} مهارة منجزة
+              <span aria-hidden="true">{plan.icon}</span> {plan.label} — {done} من {skills.length} مهارة متحققة
             </h4>
             {skills.length === 0 && (
               <p className="text-sm text-muted-foreground">لا توجد حصص مسجلة لهذه المادة بعد. أضيفيها من قسم «الحصص».</p>
@@ -49,25 +49,28 @@ export function CompletedLessons({
                     </h5>
                     <p className="text-sm font-medium">
                       {skill.done > 0
-                        ? `منجزة · ${skill.done} حصة موثقة · آخرها ${skill.lastDone}`
-                        : "لم يوثَّق تنفيذها بعد"}
+                        ? `متحققة · ${skill.done} حصة · آخرها ${skill.lastDone}`
+                        : "لم تتحقق بعد"}
                     </p>
                   </div>
                   <ul className="space-y-2">
                     {skill.rows.map(({ record, date, documented }) => {
                       const v = record.values;
-                      const period = (documented ? v["donePeriod"] : v["period"]) ?? "";
+                      const source = achievementDate(v)?.source;
+                      const period = (source === "report" ? v["donePeriod"] : v["period"]) ?? "";
                       const schedule = date ? sessionSchedule(caseFile, { ...v, date, period }, IEP_GRID_ID, DAY_PERIODS) : null;
                       const inputId = `follow-${record.id}`;
                       return (
                         <li key={record.id} className="space-y-1 rounded-lg bg-muted p-2 text-sm">
                           <p className="font-medium">
-                            {documented ? "✅ نُفّذت وموثقة" : v["prep"] === "نعم" ? "📝 محضّرة، لم يوثَّق تنفيذها" : "🕓 مسجلة، لم يوثَّق تنفيذها"}
+                            {documented
+                              ? `✅ متحققة ومنجزة (${source === "report" ? "بتاريخ تقرير التنفيذ" : "بتاريخ ملف التحضير"})`
+                              : "🕓 مسجلة بلا تحضير أو بلا تاريخ صحيح"}
                             {" · "}
                             {date ? `${dayName(date)} ${date} · ${hijriDate(date)}` : "بلا تاريخ"}
                             {" · "}الحصة {period || "غير محددة"}
                           </p>
-                          {documented && <p>الشاهد: {v["evidence"]}</p>}
+                          {v["evidence"] && <p>الشاهد: {v["evidence"]}</p>}
                           {v["completionNote"] && <p className="text-muted-foreground">مراجعة التقرير: {v["completionNote"]}</p>}
                           {schedule && (schedule.status !== "ok" || !period) && (
                             <p className="text-muted-foreground">⚠ التوقيت لا يطابق جدول المادة أو رقم الحصة غير محدد؛ يحتاج مراجعتكِ.</p>
