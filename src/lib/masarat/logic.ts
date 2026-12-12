@@ -1,4 +1,5 @@
-import { SUBJECTS } from "./types";
+import { CASE_FORMS } from "./caseForms";
+import { GRADES, SUBJECTS } from "./types";
 import type {
   AppState,
   ArchiveEntry,
@@ -8,6 +9,7 @@ import type {
   OrderGame,
   PlanEntry,
   PlanInput,
+  StudentFile,
   StudentPlans,
   QuizQuestion,
   Score,
@@ -450,4 +452,74 @@ export function removeAttachment(
     slot,
     attachmentsOf(state, studentId, slot).filter((a) => a.id !== attachmentId),
   );
+}
+
+export const STUDENT_FILE_FORMAT = "masarat-student-file";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** يتحقق من ملف الطالبة المستورد ويُبقي النماذج والمواضع المعروفة فقط؛ null إذا لم يكن ملفاً صالحاً. */
+export function parseStudentFile(raw: unknown): StudentFile | null {
+  if (!isRecord(raw) || raw["format"] !== STUDENT_FILE_FORMAT) return null;
+  const student = raw["student"];
+  if (!isRecord(student)) return null;
+  const name = typeof student["name"] === "string" ? student["name"].trim() : "";
+  const grade = GRADES.find((g) => g === student["grade"]);
+  if (!name || !grade) return null;
+
+  const formIds = new Set(CASE_FORMS.map((f) => f.id));
+  const caseFile: StudentFile["caseFile"] = {};
+  const rawCase = raw["caseFile"];
+  if (isRecord(rawCase)) {
+    for (const [formId, values] of Object.entries(rawCase)) {
+      if (!formIds.has(formId) || !isRecord(values)) continue;
+      const clean: Record<string, string> = {};
+      for (const [key, value] of Object.entries(values)) {
+        if (typeof value === "string" && value.trim() !== "") clean[key] = value;
+      }
+      caseFile[formId] = clean;
+    }
+  }
+
+  const files: StudentFile["files"] = [];
+  const rawFiles = raw["files"];
+  if (Array.isArray(rawFiles)) {
+    for (const item of rawFiles) {
+      if (!isRecord(item)) continue;
+      const { slot, name: fileName, data } = item;
+      if (typeof slot !== "string" || typeof fileName !== "string" || typeof data !== "string") continue;
+      if (slot !== PLANS_SLOT && !formIds.has(slot)) continue;
+      files.push({ slot, name: fileName, data });
+    }
+  }
+  return { student: { name, grade }, caseFile, files };
+}
+
+/**
+ * يضع الملف المستورد في ملف الطالبة صاحبة الاسم نفسه، أو ينشئ لها ملفاً جديداً.
+ * القيم المستوردة تملأ حقولها فقط ولا تمسّ بقية حقول الطالبة ولا ملفات غيرها.
+ */
+export function applyStudentFile(
+  state: AppState,
+  file: StudentFile,
+  newStudentId: string,
+  attachments: { slot: string; attachment: Attachment }[],
+): { state: AppState; studentId: string; created: boolean } {
+  const existing = state.students.find((s) => s.name.trim() === file.student.name);
+  const studentId = existing?.id ?? newStudentId;
+  let next: AppState = existing
+    ? state
+    : { ...state, students: [...state.students, { id: studentId, ...file.student }] };
+  const current = next.caseFiles[studentId] ?? {};
+  const merged = { ...current };
+  for (const [formId, values] of Object.entries(file.caseFile)) {
+    merged[formId] = { ...(current[formId] ?? {}), ...values };
+  }
+  next = { ...next, caseFiles: { ...next.caseFiles, [studentId]: merged }, activeStudentId: studentId };
+  for (const { slot, attachment } of attachments) {
+    next = addAttachment(next, studentId, slot, attachment);
+  }
+  return { state: next, studentId, created: !existing };
 }

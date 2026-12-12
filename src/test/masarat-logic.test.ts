@@ -12,6 +12,8 @@ import {
   indexStatus,
   addAttachment,
   addPlanEntry,
+  applyStudentFile,
+  parseStudentFile,
   attachmentsOf,
   pdfProblem,
   keepFinalDiacritics,
@@ -173,5 +175,47 @@ describe("مرفقات PDF", () => {
     expect(attachmentsOf(state, "s1", "referral")).toEqual([file]);
     expect(attachmentsOf(state, "s1", "plans")).toEqual([]);
     expect(attachmentsOf(state, "s2", "referral")).toEqual([]);
+  });
+});
+
+describe("استيراد ملف طالبة", () => {
+  const raw = {
+    format: "masarat-student-file",
+    student: { name: "نورة", grade: "ثالث متوسط" },
+    caseFile: { iep: { strengths: "هادئة" }, unknown: { x: "1" } },
+    files: [{ slot: "iep", name: "خطة.pdf", data: "AAAA" }],
+  };
+
+  it("يرفض ما ليس ملف طالبة", () => {
+    expect(parseStudentFile({ hello: 1 })).toBeNull();
+    expect(parseStudentFile({ ...raw, student: { name: "نورة", grade: "رابع" } })).toBeNull();
+  });
+
+  it("ينشئ ملفاً جديداً للطالبة ويضع النماذج والمرفقات في مواضعها", () => {
+    const file = parseStudentFile(raw);
+    expect(file).not.toBeNull();
+    if (!file) return;
+    expect(Object.keys(file.caseFile)).toEqual(["iep"]);
+    const att = { id: "f1", name: "خطة.pdf", size: 3, addedAt: "2026-12-12T08:00:00Z" };
+    const result = applyStudentFile(defaultState(), file, "s-new", [{ slot: "iep", attachment: att }]);
+    expect(result.created).toBe(true);
+    expect(result.state.students.map((s) => s.name)).toContain("نورة");
+    expect(result.state.caseFiles["s-new"]?.["iep"]?.["strengths"]).toBe("هادئة");
+    expect(attachmentsOf(result.state, "s-new", "iep")).toEqual([att]);
+    expect(result.state.caseFiles["s-demo"]).toBeUndefined();
+  });
+
+  it("يملأ ملف الطالبة الموجودة بالاسم نفسه دون مسح حقولها الأخرى", () => {
+    const file = parseStudentFile(raw);
+    if (!file) throw new Error("file");
+    const base: AppState = {
+      ...defaultState(),
+      students: [{ id: "s9", name: "نورة", grade: "ثالث متوسط" }],
+      caseFiles: { s9: { iep: { needs: "الإملاء" } } },
+    };
+    const result = applyStudentFile(base, file, "s-new", []);
+    expect(result.created).toBe(false);
+    expect(result.state.students).toHaveLength(1);
+    expect(result.state.caseFiles["s9"]?.["iep"]).toEqual({ needs: "الإملاء", strengths: "هادئة" });
   });
 });

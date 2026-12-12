@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { FolderInput } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -14,11 +15,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { csvBlob, deliverFile, wordBlob } from "@/lib/masarat/browser";
+import { saveFile } from "@/lib/masarat/files";
 import { buildCustomLesson, lessonsFor } from "@/lib/masarat/lessons";
 import {
   PLANS_SLOT,
   addAttachment,
   addPlanEntry,
+  applyStudentFile,
   attachmentsOf,
   removeAttachment,
   archiveLesson,
@@ -26,6 +29,7 @@ import {
   emptyRecord,
   hijriDate,
   lessonGames,
+  parseStudentFile,
   recordKey,
   removePlanEntry,
   setCaseValue,
@@ -38,6 +42,7 @@ import { useMasarat } from "@/lib/masarat/store";
 import { GRADES, SUBJECTS } from "@/lib/masarat/types";
 import type {
   AppState,
+  Attachment,
   Grade,
   Lesson,
   LessonRecord,
@@ -127,6 +132,72 @@ function AddStudentDialog({ onAdd }: { onAdd: (name: string, grade: Grade) => vo
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** يستورد ملف طالبة جاهزاً (بياناتها ونماذجها ومرفقاتها) إلى هذا الجهاز. */
+function ImportStudentButton({
+  onImport,
+}: {
+  onImport: (run: (state: AppState) => AppState, message: string) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const load = async (source: File) => {
+    setError(null);
+    setBusy(true);
+    try {
+      const file = parseStudentFile(JSON.parse(await source.text()));
+      if (!file) {
+        setError("هذا ليس ملف طالبة صالحاً للمنصة.");
+        return;
+      }
+      const stamp = Date.now().toString(36);
+      const attachments: { slot: string; attachment: Attachment }[] = [];
+      for (const [i, item] of file.files.entries()) {
+        const bytes = Uint8Array.from(atob(item.data), (ch) => ch.charCodeAt(0));
+        const id = `f-${stamp}-${i}`;
+        await saveFile(id, new Blob([bytes], { type: "application/pdf" }));
+        attachments.push({
+          slot: item.slot,
+          attachment: { id, name: item.name, size: bytes.length, addedAt: new Date().toISOString() },
+        });
+      }
+      onImport(
+        (state) => applyStudentFile(state, file, `s-${stamp}`, attachments).state,
+        `تم استيراد ملف ${file.student.name}: افتحي ملف الحالة وملف الخطط لمراجعته.`,
+      );
+    } catch {
+      setError("تعذّرت قراءة الملف. تأكدي أنه ملف الطالبة الذي نزّلتِه.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="grid gap-1">
+      <input
+        ref={input}
+        type="file"
+        accept="application/json,.json"
+        className="sr-only"
+        aria-label="اختيار ملف طالبة للاستيراد"
+        onChange={(e) => {
+          const source = e.target.files?.[0];
+          e.target.value = "";
+          if (source) void load(source);
+        }}
+      />
+      <Button variant="outline" className="h-11" disabled={busy} onClick={() => input.current?.click()}>
+        <FolderInput aria-hidden="true" />
+        {busy ? "جارٍ الاستيراد…" : "استيراد ملف طالبة"}
+      </Button>
+      {error && (
+        <p role="alert" className="text-sm font-medium text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -462,7 +533,7 @@ function Workspace({
             </div>
           ) : (
             <section className="rounded-2xl border bg-card p-4 shadow-soft">
-              <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] sm:items-end">
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto_auto] sm:items-end">
                 <div className="grid gap-1">
                   <Label htmlFor="student-select">الطالبة</Label>
                   <select
@@ -510,6 +581,12 @@ function Workspace({
                       activeStudentId: id,
                       activeLessonId: "ar-1",
                     }));
+                  }}
+                />
+                <ImportStudentButton
+                  onImport={(run, message) => {
+                    update(run);
+                    setNotice(message);
                   }}
                 />
               </div>

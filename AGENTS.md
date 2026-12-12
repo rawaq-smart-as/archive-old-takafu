@@ -40,3 +40,4 @@ use the editor.
 - The AI intervention plan runs in `src/lib/masarat/plan.server.ts` behind `plan.functions.ts`; `MasaratApp` only receives it as the `planner` prop from the route. Why: the standalone HTML bundle shares the components and must not import server code.
 - Never send a student's name or id to the model; the plan input carries grade, subject, skill, scores and teacher notes only.
 - Attached PDFs: metadata lives in the localStorage state (`attachments`), the bytes in IndexedDB via `src/lib/masarat/files.ts`, touched only from event handlers. Why: localStorage cannot hold PDFs and the standalone file must work offline.
+- Real students' data never goes into the repo or the standalone bundle; it reaches the app only through "استيراد ملف طالبة" (`parseStudentFile`/`applyStudentFile`), from a JSON file kept in the user's Files. Why: the app has no sign-in, so anything in code is public.

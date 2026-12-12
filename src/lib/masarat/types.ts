@@ -137,6 +137,14 @@ export interface Attachment {
   addedAt: string;
 }
 
+/** ملف طالبة يُستورد إلى المنصة على جهاز المعلمة: بياناتها ونماذجها ومرفقاتها. */
+export interface StudentFile {
+  student: { name: string; grade: Grade };
+  caseFile: Record<string, Record<string, string>>;
+  /** slot: معرّف النموذج أو plans؛ data: محتوى PDF بترميز base64 */
+  files: { slot: string; name: string; data: string }[];
+}
+
 export type PlanResult = { ok: true; plan: InterventionPlan } | { ok: false; error: string };
 export type Planner = (input: PlanInput) => Promise<PlanResult>;
 
