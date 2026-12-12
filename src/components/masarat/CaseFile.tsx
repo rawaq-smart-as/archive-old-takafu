@@ -6,9 +6,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { CASE_FORMS, CASE_SOURCES, YASEER_NOTES } from "@/lib/masarat/caseForms";
 import type { CaseField, CaseForm } from "@/lib/masarat/caseForms";
 import { tableKey } from "@/lib/masarat/logic";
-import type { Student } from "@/lib/masarat/types";
+import type { Attachment, Student } from "@/lib/masarat/types";
 import { cn } from "@/lib/utils";
 
+import { Attachments } from "./Attachments";
 import { Section } from "./parts";
 
 type Values = Record<string, string>;
@@ -129,13 +130,20 @@ function FieldInput({
 export function CaseFile({
   student,
   data,
+  files,
   onChange,
   onExport,
+  onAttach,
+  onDetach,
 }: {
   student: Student;
   data: CaseFileData;
+  /** مرفقات PDF لكل نموذج في ملف هذه الطالبة */
+  files: Record<string, Attachment[]>;
   onChange: (formId: string, key: string, value: string) => void;
   onExport: (formIds: string[], mode: "pdf" | "word") => void;
+  onAttach: (formId: string, attachment: Attachment) => void;
+  onDetach: (formId: string, attachmentId: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [formId, setFormId] = useState<string | null>(null);
@@ -175,7 +183,10 @@ export function CaseFile({
               >
                 <span aria-hidden="true">{filled(f) ? "✅" : "📄"}</span>
                 <span className="min-w-0">
-                  <span className="block text-xs text-muted-foreground">نموذج رقم ({f.number})</span>
+                  <span className="block text-xs text-muted-foreground">
+                    نموذج رقم ({f.number})
+                    {(files[f.id]?.length ?? 0) > 0 && ` · 📎 ${files[f.id]?.length} PDF`}
+                  </span>
                   <span className="block font-bold leading-snug">{f.title}</span>
                 </span>
               </button>
@@ -201,6 +212,15 @@ export function CaseFile({
                     النموذج Word
                   </Button>
                 </div>
+              </div>
+              <div className="mt-3">
+                <Attachments
+                  key={form.id}
+                  label="ملفات PDF المرفقة بهذا النموذج"
+                  items={files[form.id] ?? []}
+                  onAdd={(a) => onAttach(form.id, a)}
+                  onRemove={(id) => onDetach(form.id, id)}
+                />
               </div>
               <div className="mt-4 grid gap-3 md:grid-cols-2">
                 {form.fields.map((field, i) => (

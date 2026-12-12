@@ -2,9 +2,13 @@ import { SUBJECTS } from "./types";
 import type {
   AppState,
   ArchiveEntry,
+  Attachment,
   Lesson,
   LessonRecord,
   OrderGame,
+  PlanEntry,
+  PlanInput,
+  StudentPlans,
   QuizQuestion,
   Score,
   Student,
@@ -349,4 +353,101 @@ export function setCaseValue(
 
 export function tableKey(fieldId: string, row: number, column: number): string {
   return `${fieldId}.${row}.${column}`;
+}
+
+export const PLAN_MIN_NOTES = 10;
+
+/** سبب منع طلب خطة التدخل، أو null إذا اكتملت المدخلات: قياس واحد على الأقل وملاحظات صعوبات. */
+export function planInputProblem(input: PlanInput): "scores" | "difficulties" | "skill" | null {
+  const scores = [input.pre.oral, input.pre.written, input.post.oral, input.post.written];
+  if (scores.every((s) => s === null)) return "scores";
+  if (input.difficulties.trim().length < PLAN_MIN_NOTES) return "difficulties";
+  if (input.skill.trim().length === 0) return "skill";
+  return null;
+}
+
+/** درجة بين 0 و100 أو null للحقل الفارغ. */
+export function parseScore(text: string): number | null {
+  if (text.trim() === "") return null;
+  const n = Number(text);
+  if (!Number.isFinite(n)) return null;
+  return Math.min(100, Math.max(0, Math.round(n)));
+}
+
+export function studentPlans(state: AppState, studentId: string): StudentPlans {
+  return state.plans[studentId] ?? { draft: null, entries: [] };
+}
+
+/** يضيف الخطة إلى ملف خطط الطالبة وحدها، الأحدث أولاً، دون مسّ خططها السابقة. */
+export function addPlanEntry(state: AppState, studentId: string, entry: PlanEntry): AppState {
+  const current = studentPlans(state, studentId);
+  return {
+    ...state,
+    plans: { ...state.plans, [studentId]: { ...current, entries: [entry, ...current.entries] } },
+  };
+}
+
+export function removePlanEntry(state: AppState, studentId: string, entryId: string): AppState {
+  const current = studentPlans(state, studentId);
+  return {
+    ...state,
+    plans: {
+      ...state.plans,
+      [studentId]: { ...current, entries: current.entries.filter((e) => e.id !== entryId) },
+    },
+  };
+}
+
+export function setPlanDraft(state: AppState, studentId: string, draft: PlanInput): AppState {
+  const current = studentPlans(state, studentId);
+  return { ...state, plans: { ...state.plans, [studentId]: { ...current, draft } } };
+}
+
+export const MAX_PDF_MB = 20;
+export const PLANS_SLOT = "plans";
+
+/** يقبل ملفات PDF فقط وبحجم لا يتجاوز الحد. */
+export function pdfProblem(file: { name: string; type: string; size: number }): "type" | "size" | null {
+  const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+  if (!isPdf) return "type";
+  if (file.size > MAX_PDF_MB * 1024 * 1024) return "size";
+  return null;
+}
+
+export function attachmentsOf(state: AppState, studentId: string, slot: string): Attachment[] {
+  return state.attachments[studentId]?.[slot] ?? [];
+}
+
+function setAttachments(state: AppState, studentId: string, slot: string, list: Attachment[]): AppState {
+  return {
+    ...state,
+    attachments: {
+      ...state.attachments,
+      [studentId]: { ...(state.attachments[studentId] ?? {}), [slot]: list },
+    },
+  };
+}
+
+/** يرفق الملف بموضع واحد في ملف طالبة واحدة. */
+export function addAttachment(
+  state: AppState,
+  studentId: string,
+  slot: string,
+  attachment: Attachment,
+): AppState {
+  return setAttachments(state, studentId, slot, [...attachmentsOf(state, studentId, slot), attachment]);
+}
+
+export function removeAttachment(
+  state: AppState,
+  studentId: string,
+  slot: string,
+  attachmentId: string,
+): AppState {
+  return setAttachments(
+    state,
+    studentId,
+    slot,
+    attachmentsOf(state, studentId, slot).filter((a) => a.id !== attachmentId),
+  );
 }

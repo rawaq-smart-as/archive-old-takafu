@@ -366,6 +366,34 @@
   margin-top: 1.5rem;
 }
 
+.plan-body h3 {
+  margin-top: 0.9rem;
+  font-weight: 800;
+}
+
+.plan-body h4 {
+  margin-top: 0.6rem;
+  font-weight: 700;
+}
+
+.plan-body p,
+.plan-body li {
+  line-height: 1.9;
+}
+
+.plan-body ol,
+.plan-body ul {
+  padding-inline-start: 1.4rem;
+}
+
+.plan-body ol {
+  list-style: decimal;
+}
+
+.plan-body ul {
+  list-style: disc;
+}
+
 .report .report-signs table {
   table-layout: fixed;
 }

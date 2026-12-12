@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 
 import { MasaratApp } from "@/components/masarat/MasaratApp";
+import { generateInterventionPlan } from "@/lib/masarat/plan.functions";
 
 const TITLE = "منصة تكافؤ — برنامج يسير: تجسير المهارات";
 const DESCRIPTION =
@@ -21,5 +23,6 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
-  return <MasaratApp />;
+  const plan = useServerFn(generateInterventionPlan);
+  return <MasaratApp planner={(input) => plan({ data: input })} />;
 }

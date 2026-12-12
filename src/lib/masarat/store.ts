@@ -13,6 +13,8 @@ export function defaultState(): AppState {
     records: {},
     archive: [],
     caseFiles: {},
+    plans: {},
+    attachments: {},
   };
 }
 

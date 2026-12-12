@@ -10,7 +10,14 @@ import {
   equityIndex,
   growth,
   indexStatus,
+  addAttachment,
+  addPlanEntry,
+  attachmentsOf,
+  pdfProblem,
   keepFinalDiacritics,
+  parseScore,
+  studentPlans,
+  planInputProblem,
   recordKey,
   setCaseValue,
 } from "@/lib/masarat/logic";
@@ -112,5 +119,59 @@ describe("ملف الحالة", () => {
   it("القيمة الفارغة تحذف الحقل", () => {
     const filled = setCaseValue(defaultState(), "s1", "iep", "needs", "الإملاء");
     expect(caseValues(setCaseValue(filled, "s1", "iep", "needs", "  "), "s1", "iep")).toEqual({});
+  });
+});
+
+describe("خطة التدخل الذكية", () => {
+  const base = {
+    grade: "أول متوسط" as const,
+    subject: "arabic" as const,
+    skill: "تمييز التاء المربوطة",
+    pre: { oral: 40, written: null },
+    post: { oral: null, written: null },
+    difficulties: "تخلط بين التاء المربوطة والهاء عند الكتابة.",
+  };
+
+  it("تقبل الطلب عند وجود قياس واحد وملاحظات صعوبات", () => {
+    expect(planInputProblem(base)).toBeNull();
+  });
+
+  it("ترفض الطلب بلا أي قياس", () => {
+    expect(planInputProblem({ ...base, pre: { oral: null, written: null } })).toBe("scores");
+  });
+
+  it("ترفض الطلب بلا ملاحظات صعوبات", () => {
+    expect(planInputProblem({ ...base, difficulties: "  " })).toBe("difficulties");
+  });
+
+  it("تحصر الدرجة بين 0 و100", () => {
+    expect(parseScore("130")).toBe(100);
+    expect(parseScore("-5")).toBe(0);
+    expect(parseScore("")).toBeNull();
+  });
+
+  it("تحفظ كل خطة في ملف الطالبة وحدها، الأحدث أولاً، وتبقي السابقة", () => {
+    const plan = { summary: "", goals: [], strategies: [], activities: [], followUp: "", home: "" };
+    const one = { id: "p1", input: base, plan, createdAt: "2026-12-01T08:00:00Z" };
+    const two = { id: "p2", input: base, plan, createdAt: "2026-12-12T08:00:00Z" };
+    const state = addPlanEntry(addPlanEntry(defaultState(), "s1", one), "s1", two);
+    expect(studentPlans(state, "s1").entries.map((e) => e.id)).toEqual(["p2", "p1"]);
+    expect(studentPlans(state, "s2").entries).toEqual([]);
+  });
+});
+
+describe("مرفقات PDF", () => {
+  it("تقبل PDF فقط وبحد أقصى 20 ميغابايت", () => {
+    expect(pdfProblem({ name: "خطة.pdf", type: "application/pdf", size: 1000 })).toBeNull();
+    expect(pdfProblem({ name: "صورة.png", type: "image/png", size: 1000 })).toBe("type");
+    expect(pdfProblem({ name: "خطة.pdf", type: "application/pdf", size: 21 * 1024 * 1024 })).toBe("size");
+  });
+
+  it("ترفق الملف بنموذج واحد لطالبة واحدة فقط", () => {
+    const file = { id: "f1", name: "إحالة.pdf", size: 10, addedAt: "2026-12-12T08:00:00Z" };
+    const state = addAttachment(defaultState(), "s1", "referral", file);
+    expect(attachmentsOf(state, "s1", "referral")).toEqual([file]);
+    expect(attachmentsOf(state, "s1", "plans")).toEqual([]);
+    expect(attachmentsOf(state, "s2", "referral")).toEqual([]);
   });
 });

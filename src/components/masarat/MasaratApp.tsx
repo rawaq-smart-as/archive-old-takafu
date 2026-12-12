@@ -16,23 +16,39 @@ import { Textarea } from "@/components/ui/textarea";
 import { csvBlob, deliverFile, wordBlob } from "@/lib/masarat/browser";
 import { buildCustomLesson, lessonsFor } from "@/lib/masarat/lessons";
 import {
+  PLANS_SLOT,
+  addAttachment,
+  addPlanEntry,
+  attachmentsOf,
+  removeAttachment,
   archiveLesson,
   dayName,
   emptyRecord,
   hijriDate,
   lessonGames,
   recordKey,
+  removePlanEntry,
   setCaseValue,
+  setPlanDraft,
+  studentPlans,
   toCsv,
   todayIso,
 } from "@/lib/masarat/logic";
 import { useMasarat } from "@/lib/masarat/store";
 import { GRADES, SUBJECTS } from "@/lib/masarat/types";
-import type { AppState, Grade, Lesson, LessonRecord, SubjectId } from "@/lib/masarat/types";
+import type {
+  AppState,
+  Grade,
+  Lesson,
+  LessonRecord,
+  Planner,
+  SubjectId,
+} from "@/lib/masarat/types";
 import { cn } from "@/lib/utils";
 
 import { OrderGameCard, QuizGame } from "./Games";
 import { CaseFile, CaseReport } from "./CaseFile";
+import { InterventionPlanCard, PlanReport } from "./InterventionPlan";
 import { ArView, Lab3D } from "./Lab";
 import { ExplainCard, LinksGrid, ReadingCard, SpeechExamples, StrategyBloom } from "./LessonContent";
 import { AgentCard, ArchiveLog, IndexCard, MeasureCards, Report, WritingNotes } from "./Progress";
@@ -209,7 +225,10 @@ function AddLessonDialog({
   );
 }
 
-export function MasaratApp({ standalone = false }: { standalone?: boolean } = {}) {
+export function MasaratApp({
+  standalone = false,
+  planner,
+}: { standalone?: boolean; planner?: Planner } = {}) {
   const { state, update } = useMasarat();
   if (!state) {
     return (
@@ -218,26 +237,31 @@ export function MasaratApp({ standalone = false }: { standalone?: boolean } = {}
       </div>
     );
   }
-  return <Workspace state={state} update={update} standalone={standalone} />;
+  return <Workspace state={state} update={update} standalone={standalone} planner={planner} />;
 }
 
 function Workspace({
   state,
   update,
   standalone,
+  planner,
 }: {
   state: AppState;
   update: (fn: (s: AppState) => AppState) => void;
   standalone: boolean;
+  planner: Planner | undefined;
 }) {
   const [preview, setPreview] = useState(false);
   const [zoom, setZoom] = useState(100);
   const [board, setBoard] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  // طلب تصدير: قائمة فارغة تعني تقرير الطالبة، وغيرها نماذج ملف الحالة
-  const [job, setJob] = useState<{ formIds: string[]; mode: "pdf" | "word"; name: string } | null>(
-    null,
-  );
+  // طلب تصدير: قائمة فارغة تعني تقرير الطالبة، وغيرها نماذج ملف الحالة، و plan خطة التدخل
+  const [job, setJob] = useState<{
+    formIds: string[];
+    mode: "pdf" | "word";
+    name: string;
+    planId?: string;
+  } | null>(null);
 
   useEffect(() => {
     if (!job) return;
@@ -320,6 +344,8 @@ function Workspace({
   const exportCase = (formIds: string[], mode: "pdf" | "word") =>
     setJob({ formIds, mode, name: `ملف-الحالة-${student.name}` });
   const caseData = state.caseFiles[student.id] ?? {};
+  const plans = studentPlans(state, student.id);
+  const jobPlan = job?.planId ? plans.entries.find((e) => e.id === job.planId) : undefined;
   const toggleFullscreen = () => {
     if (document.fullscreenElement) {
       void document.exitFullscreen();
@@ -502,6 +528,29 @@ function Workspace({
                 update((s) => setCaseValue(s, student.id, formId, k, value))
               }
               onExport={exportCase}
+              files={state.attachments[student.id] ?? {}}
+              onAttach={(formId, a) => update((s) => addAttachment(s, student.id, formId, a))}
+              onDetach={(formId, id) => update((s) => removeAttachment(s, student.id, formId, id))}
+            />
+          )}
+
+          {!preview && (
+            <InterventionPlanCard
+              key={`plan-${student.id}`}
+              student={student}
+              lesson={lesson}
+              record={record}
+              plans={plans}
+              planner={planner}
+              onDraft={(input) => update((s) => setPlanDraft(s, student.id, input))}
+              onAdd={(entry) => update((s) => addPlanEntry(s, student.id, entry))}
+              onRemove={(id) => update((s) => removePlanEntry(s, student.id, id))}
+              files={attachmentsOf(state, student.id, PLANS_SLOT)}
+              onAttach={(a) => update((s) => addAttachment(s, student.id, PLANS_SLOT, a))}
+              onDetach={(id) => update((s) => removeAttachment(s, student.id, PLANS_SLOT, id))}
+              onExport={(planId, mode) =>
+                setJob({ formIds: [], mode, name: `خطة-التدخل-${student.name}`, planId })
+              }
             />
           )}
 
@@ -665,7 +714,9 @@ function Workspace({
         </main>
         {board && <Smartboard lesson={lesson} examples={examples} onClose={() => setBoard(false)} />}
       </div>
-      {job && job.formIds.length > 0 ? (
+      {jobPlan ? (
+        <PlanReport student={student} entry={jobPlan} />
+      ) : job && job.formIds.length > 0 ? (
         <CaseReport student={student} data={caseData} formIds={job.formIds} />
       ) : (
         <Report student={student} entries={entries} />

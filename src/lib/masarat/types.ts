@@ -87,6 +87,59 @@ export interface ArchiveEntry {
   archivedAt: string;
 }
 
+/** ما تدخله المعلمة لطلب خطة تدخل؛ لا يحمل اسم الطالبة. */
+export interface PlanInput {
+  grade: Grade;
+  subject: SubjectId;
+  skill: string;
+  pre: Score;
+  post: Score;
+  difficulties: string;
+}
+
+export interface PlanActivity {
+  title: string;
+  goal: string;
+  steps: string[];
+  materials: string;
+  minutes: number;
+}
+
+export interface InterventionPlan {
+  summary: string;
+  goals: string[];
+  strategies: string[];
+  activities: PlanActivity[];
+  followUp: string;
+  home: string;
+}
+
+/** خطة محفوظة في ملف خطط الطالبة مع المدخلات التي أُعدّت منها. */
+export interface PlanEntry {
+  id: string;
+  input: PlanInput;
+  plan: InterventionPlan;
+  createdAt: string;
+}
+
+export interface StudentPlans {
+  /** آخر ما كتبته المعلمة قبل طلب الخطة */
+  draft: PlanInput | null;
+  /** الأحدث أولاً */
+  entries: PlanEntry[];
+}
+
+/** بيانات ملف PDF مرفق؛ الملف نفسه محفوظ على الجهاز بمعرّفه. */
+export interface Attachment {
+  id: string;
+  name: string;
+  size: number;
+  addedAt: string;
+}
+
+export type PlanResult = { ok: true; plan: InterventionPlan } | { ok: false; error: string };
+export type Planner = (input: PlanInput) => Promise<PlanResult>;
+
 export interface AppState {
   students: Student[];
   activeStudentId: string | null;
@@ -96,4 +149,8 @@ export interface AppState {
   archive: ArchiveEntry[];
   /** ملف الحالة: معرّف الطالبة ← معرّف النموذج ← الحقل ← القيمة */
   caseFiles: Record<string, Record<string, Record<string, string>>>;
+  /** ملف الخطط: معرّف الطالبة ← مسودة المدخلات وخططها المحفوظة */
+  plans: Record<string, StudentPlans>;
+  /** المرفقات: معرّف الطالبة ← الموضع (معرّف النموذج أو plans) ← الملفات */
+  attachments: Record<string, Record<string, Attachment[]>>;
 }
