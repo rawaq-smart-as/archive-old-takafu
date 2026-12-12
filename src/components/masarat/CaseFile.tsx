@@ -18,7 +18,7 @@ type CaseFileData = Record<string, Values>;
 
 const SCHOOL = "متوسطة فاطمة بنت الخطاب";
 
-function FieldInput({
+export function FieldInput({
   formId,
   field,
   values,
@@ -138,6 +138,8 @@ export function CaseFile({
   onDetach,
   iepReader,
   onApplyIep,
+  initialFormId,
+  onOpenWizard,
 }: {
   student: Student;
   data: CaseFileData;
@@ -149,9 +151,12 @@ export function CaseFile({
   onDetach: (formId: string, attachmentId: string) => void;
   iepReader: IepReader | undefined;
   onApplyIep: (values: Record<string, string>) => void;
+  /** نموذج يُفتح مباشرة عند القدوم من «الخطة الفردية» */
+  initialFormId?: string | null | undefined;
+  onOpenWizard?: (() => void) | undefined;
 }) {
-  const [open, setOpen] = useState(false);
-  const [formId, setFormId] = useState<string | null>(null);
+  const [open, setOpen] = useState(Boolean(initialFormId));
+  const [formId, setFormId] = useState<string | null>(initialFormId ?? null);
   const [refs, setRefs] = useState(false);
   const form = CASE_FORMS.find((f) => f.id === formId);
   const filled = (f: CaseForm) => Object.keys(data[f.id] ?? {}).length > 0;
@@ -218,6 +223,18 @@ export function CaseFile({
                   </Button>
                 </div>
               </div>
+              {form.id === "iep" && onOpenWizard && (
+                <p className="mt-3 rounded-xl bg-primary-soft px-3 py-2 text-sm leading-relaxed">
+                  هذا النموذج نفسه يُعبّأ خطوة خطوة من قسم «الخطة الفردية».{" "}
+                  <button
+                    type="button"
+                    className="font-bold text-primary underline underline-offset-4"
+                    onClick={onOpenWizard}
+                  >
+                    فتح الخطوات الخمس
+                  </button>
+                </p>
+              )}
               {form.id === "iep" && iepReader && (
                 <div className="mt-4">
                   <SmartIepImport

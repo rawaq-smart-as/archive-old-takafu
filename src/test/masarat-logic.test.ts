@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { lessonsFor } from "@/lib/masarat/lessons";
+import { CASE_FORMS, IEP_STEPS } from "@/lib/masarat/caseForms";
 import {
+  fieldsProgress,
+  toggleLine,
   BASELINE,
   archiveLesson,
   caseValues,
@@ -336,5 +339,29 @@ describe("الوكيل الذكي للبرنامج التربوي الفردي",
     expect(planApproval(approved, "s1")).toEqual({ status: "معتمدة", signature: "data:image/png;base64,x", date: "2026-12-12" });
     expect(planApproval(setApprovalStatus(approved, "s1", "قيد التنفيذ"), "s1").status).toBe("قيد التنفيذ");
     expect(planApproval(cancelApproval(approved, "s1"), "s1")).toEqual({ status: "مسودة", signature: null, date: null });
+  });
+
+  it("خطوات الخطة الفردية الخمس تغطي كل حقول نموذج (9) مرة واحدة", () => {
+    const form = CASE_FORMS.find((f) => f.id === "iep");
+    const ids = (form?.fields ?? []).flatMap((f) => ("id" in f ? [f.id] : []));
+    expect(IEP_STEPS).toHaveLength(5);
+    expect(IEP_STEPS.flatMap((step) => step.fields).sort()).toEqual([...ids].sort());
+  });
+
+  it("يحسب المعبّأ من حقول الخطوة، والجدول يكفيه خانة واحدة", () => {
+    const fields = [
+      { kind: "heading", label: "عنوان" },
+      { kind: "text", id: "year" },
+      { kind: "area", id: "history" },
+      { kind: "table", id: "team" },
+    ];
+    expect(fieldsProgress(fields, {})).toEqual({ filled: 0, total: 3 });
+    expect(fieldsProgress(fields, { year: "1448", history: "  ", "team.2.0": "أ. نورة" })).toEqual({ filled: 2, total: 3 });
+  });
+
+  it("العبارة المقترحة تُضاف في سطر جديد وتُحذف بضغطة ثانية دون مسّ ما كتبته المعلمة", () => {
+    expect(toggleLine("", "عبارة.")).toBe("عبارة.");
+    expect(toggleLine("كتبتها المعلمة", "عبارة.")).toBe("كتبتها المعلمة\nعبارة.");
+    expect(toggleLine("كتبتها المعلمة\nعبارة.", "عبارة.")).toBe("كتبتها المعلمة");
   });
 });

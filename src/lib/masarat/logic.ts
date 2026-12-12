@@ -799,3 +799,32 @@ function setApproval(state: AppState, studentId: string, approval: PlanApproval)
     tools: { ...state.tools, approvals: { ...state.tools.approvals, [studentId]: approval } },
   };
 }
+
+/** كم حقلاً عُبّئ من حقول خطوة أو نموذج؛ الجدول يُعدّ معبّأً إذا كُتبت فيه خانة واحدة. */
+export function fieldsProgress(
+  fields: readonly ({ kind: string } & { id?: string })[],
+  values: Record<string, string>,
+): { filled: number; total: number } {
+  let filled = 0;
+  let total = 0;
+  for (const field of fields) {
+    const id = field.id;
+    if (!id) continue;
+    total += 1;
+    const done =
+      field.kind === "table"
+        ? Object.entries(values).some(([key, value]) => key.startsWith(`${id}.`) && value.trim() !== "")
+        : (values[id] ?? "").trim() !== "";
+    if (done) filled += 1;
+  }
+  return { filled, total };
+}
+
+/** يضيف العبارة في سطر جديد إن لم تكن موجودة، ويحذف سطرها إن كانت موجودة؛ بقية النص لا يُمس. */
+export function toggleLine(text: string, line: string): string {
+  const lines = text.split("\n");
+  if (lines.some((item) => item.trim() === line)) {
+    return lines.filter((item) => item.trim() !== line).join("\n");
+  }
+  return text.trim() === "" ? line : `${text.replace(/\s+$/, "")}\n${line}`;
+}
