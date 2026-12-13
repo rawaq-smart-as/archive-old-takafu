@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 
 import { Button } from "@/components/ui/button";
+import { AutoCloudSave } from "./AutoCloudSave";
 import {
   Dialog,
   DialogContent,
@@ -468,6 +469,7 @@ export function MasaratApp({
   }
   return (
     <>
+      {cloud && <AutoCloudSave state={state} update={update} cloud={cloud} onStorage={() => openSection("storage")} />}
       {saveProblem && (
         <p
           role="alert"
@@ -760,7 +762,7 @@ function Workspace({
               <ul className="mt-4 flex flex-wrap gap-2 text-sm">
                 {[
                   "مصممة المبادرة: المعلمة / عذاء الحارثي",
-                  "الوكيلة المدرسية: مريم القحطاني",
+                  "الوكيلة المدرسية: أ. مريم القحطاني",
                   "مديرة المدرسة: أ. أمنة الرشيدي",
                 ].map((line) => (
                   <li key={line} className="rounded-full bg-primary-foreground/15 px-3 py-1.5">
@@ -897,6 +899,7 @@ function Workspace({
           {!preview && view === "student-file" && (
             <StudentFile
               student={student}
+              schedule={<WeekSchedule state={state} update={update} onView={onView} studentId={student.id} />}
               caseFile={caseData}
               files={state.attachments[student.id] ?? {}}
               sessions={state.tools.records["sessions"] ?? []}

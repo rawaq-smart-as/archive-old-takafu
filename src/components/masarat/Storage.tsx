@@ -47,7 +47,7 @@ export function StorageTool({ state, update, cloud }: { state: AppState; update:
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState<{ kind: "ok" | "bad"; text: string } | null>(null);
   const [point, setPoint] = useState<{ at: string; state: AppState } | null>(null);
-  const [pending, setPending] = useState<{ next: AppState; files: { id: string; blob: Blob }[]; lost: string[]; from: string } | null>(null);
+  const [pending, setPending] = useState<{ next: AppState; files: { id: string; blob: Blob }[]; lost: string[]; from: string; missing: number } | null>(null);
   const [copy, setCopy] = useState<CloudCopy | null>(null);
   const [mail, setMail] = useState("");
   const [password, setPassword] = useState("");
@@ -115,13 +115,13 @@ export function StorageTool({ state, update, cloud }: { state: AppState; update:
     }
   };
 
-  const offer = (value: unknown, incoming: { id: string; blob: Blob }[], from: string) => {
+  const offer = (value: unknown, incoming: { id: string; blob: Blob }[], from: string, missing = 0) => {
     const next = normalizeState(value);
     if (!next) {
       bad("هذه النسخة لا تحوي بيانات منصة صالحة، فلم يتغير شيء.");
       return;
     }
-    setPending({ next, files: incoming, lost: studentsLostByRestore(state, next), from });
+    setPending({ next, files: incoming, lost: studentsLostByRestore(state, next), from, missing });
   };
 
   const pick = async (file: File | undefined) => {
@@ -152,7 +152,18 @@ export function StorageTool({ state, update, cloud }: { state: AppState; update:
         bad("تعذّر حفظ نقطة الرجوع لبيانات هذا الجهاز، فأُلغي الاسترجاع حتى لا تُفقد. نزّلي نسخة احتياطية أولاً ثم أعيدي المحاولة.");
         return;
       }
-      for (const file of pending.files) await saveFile(file.id, file.blob);
+      // Check every overlap before writing anything: undo must retain original bytes.
+      for (const file of pending.files) {
+        const existing = await loadFile(file.id);
+        if (!existing) continue;
+        const a = new Uint8Array(await existing.arrayBuffer());
+        const b = new Uint8Array(await file.blob.arrayBuffer());
+        if (a.length !== b.length || a.some((byte, i) => byte !== b[i])) {
+          bad("يوجد ملف مختلف بالمعرّف نفسه على الجهاز. أُلغي الاسترجاع ولم يُستبدل الملف؛ احتفظي بنسخة كاملة أولاً.");
+          return;
+        }
+      }
+      for (const file of pending.files) if (!await loadFile(file.id)) await saveFile(file.id, file.blob);
       const next = pending.next;
       update(() => next);
       setPoint(readRestorePoint());
@@ -200,7 +211,7 @@ export function StorageTool({ state, update, cloud }: { state: AppState; update:
       bad(result.error);
       return;
     }
-    offer(result.state, result.files, "السحابة");
+    offer(result.state, result.files, "السحابة", result.missing);
   };
 
   const sign = async (mode: "in" | "up") => {
@@ -244,6 +255,7 @@ export function StorageTool({ state, update, cloud }: { state: AppState; update:
 
       {pending && (
         <Section icon="⚠️" title="تأكيد الاسترجاع">
+          {pending.missing > 0 && <p role="alert" className="mb-2 font-bold text-destructive">النسخة تفتقد {pending.missing} ملفاً مذكوراً في بياناتها. راجعي النقص قبل تأكيد الاسترجاع.</p>}
           <p className="leading-relaxed">
             ستُستبدل بيانات المنصة على هذا الجهاز بما في {pending.from}: {pending.next.students.length} طالبة و
             {pending.files.length} ملفاً. بيانات الجهاز الحالية تُحفظ أولاً كنقطة رجوع يمكنكِ العودة إليها.
@@ -335,7 +347,7 @@ export function StorageTool({ state, update, cloud }: { state: AppState; update:
                 : "لا توجد نسخة في السحابة بعد."}
             </p>
             <p className="mt-2 leading-relaxed text-muted-foreground">
-              كل حفظ يضيف نسخة جديدة ولا يمسح السابقة، ولا يُحذف من السحابة شيء. الحفظ يدوي: اضغطي الزر بعد كل عمل مهم.
+              الحفظ التلقائي يعمل بعد تسجيل الدخول ويشمل كل الخطط والحصص والتقدم والمرفقات. كل حفظ يضيف نسخة ولا يمسح السابقة؛ إذا اختلفت بيانات الجهاز عن السحابة يتوقف حتى تختاري النسخة المناسبة. أبقينا زر الحفظ اليدوي أيضاً.
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               <Button disabled={!!busy} onClick={() => void cloudSave()}>

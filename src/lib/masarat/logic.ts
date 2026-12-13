@@ -1328,6 +1328,38 @@ export function allAttachments(state: AppState): Attachment[] {
 
 export const BACKUP_APP = "masarat-backup";
 
+/** Canonical comparison ignores navigation, not any teacher-entered data. */
+export function cloudStateKey(state: AppState): string {
+  function sorted(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(sorted);
+    if (value && typeof value === "object")
+      return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => [key, sorted(item)]));
+    return value;
+  }
+  const { activeStudentId: _student, activeLessonId: _lesson, ...data } = state;
+  return JSON.stringify(sorted(data));
+}
+
+/** An automatic restore must never replace teacher-entered local data. */
+export function cloudSyncDecision(local: AppState, remote: AppState | null, pristine: AppState): "save" | "same" | "restore" | "conflict" {
+  if (!remote) return "save";
+  if (cloudStateKey(local) === cloudStateKey(remote)) return "same";
+  return cloudStateKey(local) === cloudStateKey(pristine) ? "restore" : "conflict";
+}
+
+export function attendanceKey(studentId: string, date: string, period: number, subject: string): string {
+  return `attendance:${JSON.stringify([studentId, date, period, subject])}`;
+}
+
+/** Attendance is independent from taught sessions, evaluation and archived achievement. */
+export function setAttendance(state: AppState, studentId: string, date: string, period: number, subject: string, status: "حضرت" | "غياب", now: string): AppState {
+  if (!state.students.some((student) => student.id === studentId) || !validIso(date) || period < 1 || !Number.isInteger(period) || !subject.trim()) return state;
+  return saveToolRecord(state, "attendance", {
+    id: attendanceKey(studentId, date, period, subject), studentId,
+    values: { date, period: String(period), subject, status },
+  }, true, now);
+}
+
 /** يقرأ ملف النسخة الاحتياطية الكاملة؛ null إن لم يكن ملف نسخة من هذه المنصة. */
 export function parseBackupFile(raw: string): { savedAt: string; state: unknown; files: Record<string, string> } | null {
   try {

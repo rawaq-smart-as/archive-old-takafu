@@ -1,6 +1,7 @@
 import { ArrowRightLeft, BadgeCheck, Eye, ClipboardList, Clock, CloudUpload, DoorOpen, FolderOpen, MessageCircle, Pencil, Plus, Printer } from "lucide-react";
 
 import { useState } from "react";
+import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { CASE_FORMS, IEP_PLANS, isIepForm } from "@/lib/masarat/caseForms";
@@ -196,7 +197,9 @@ export function StudentFile({
   onView,
   onSheet,
   onAi,
+  schedule,
 }: {
+  schedule?: ReactNode;
   /** فتح المساعدة الذكية على درس بعينه (تبسيط ببلوم أو عرض توضيحي) */
   onAi: (starter: AiStarter) => void;
   student: Student;
@@ -352,6 +355,7 @@ export function StudentFile({
 
       <Section icon="🗓️" defaultOpen={false} title={`جدول حصص ${student.name}`}>
         <Timetable data={caseFile} />
+        {schedule}
       </Section>
 
       {IEP_PLANS.map((plan) => {

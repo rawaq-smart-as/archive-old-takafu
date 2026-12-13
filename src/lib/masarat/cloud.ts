@@ -10,6 +10,7 @@ import type { Json } from "@/integrations/supabase/types";
 
 import { loadFile } from "./files";
 import { allAttachments } from "./logic";
+import { normalizeState } from "./store";
 import type { AppState, CloudApi, CloudCopy, RestoredCopy } from "./types";
 
 const BUCKET = "teacher-files";
@@ -97,6 +98,8 @@ export function useCloud(): CloudApi {
         try {
           const userId = await currentUserId();
           if (!userId) return { error: "انتهت جلسة الدخول. سجّلي الدخول من جديد.", missing: 0 };
+          const account = await supabase.auth.getUser();
+          if (account.data.user?.email !== email) return { error: "تغيّر الحساب؛ أُوقف الحفظ لحماية بياناتكِ.", missing: 0 };
           const files = allAttachments(state);
           const existing = await cloudNames(userId);
           let missing = 0;
@@ -116,6 +119,8 @@ export function useCloud(): CloudApi {
             done += 1;
             onProgress(done, files.length);
           }
+          if (missing > 0) return { error: `لم تُحفظ نسخة ناقصة: ${missing} ملف غير موجود على هذا الجهاز. أعيدي إرفاقه أو استرجعي نسخة كاملة.`, missing };
+          if (await currentUserId() !== userId) return { error: "تغيّر الحساب؛ أُوقف الحفظ لحماية بياناتكِ.", missing };
           const { error } = await supabase.from("teacher_backups").insert({
             state: JSON.parse(JSON.stringify(state)) as NonNullable<Json>,
             students: state.students.length,
@@ -139,17 +144,19 @@ export function useCloud(): CloudApi {
             .maybeSingle();
           if (error) return { error: "تعذّر قراءة النسخة من السحابة. أعيدي المحاولة." };
           if (!data) return { error: "لا توجد نسخة محفوظة في السحابة لهذا الحساب بعد." };
-          const names = [...(await cloudNames(userId))];
+          const state = normalizeState(data.state);
+          if (!state) return { error: "النسخة المحفوظة غير صالحة؛ لم تتغير بياناتكِ." };
+          const manifest = allAttachments(state);
           const files: { id: string; blob: Blob }[] = [];
           let missing = 0;
-          onProgress(0, names.length);
-          for (const name of names) {
-            const file = await supabase.storage.from(BUCKET).download(`${userId}/${name}`);
+          onProgress(0, manifest.length);
+          for (const item of manifest) {
+            const file = await supabase.storage.from(BUCKET).download(`${userId}/${item.id}`);
             if (file.error) missing += 1;
-            else files.push({ id: name, blob: file.data });
-            onProgress(files.length + missing, names.length);
+            else files.push({ id: item.id, blob: file.data });
+            onProgress(files.length + missing, manifest.length);
           }
-          return { state: data.state, files, missing };
+          return { state, files, missing };
         } catch {
           return { error: "تعذّر الاتصال بالسحابة. تأكدي من الإنترنت ثم أعيدي المحاولة." };
         }

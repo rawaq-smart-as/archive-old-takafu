@@ -10,6 +10,8 @@ import { DAY_PERIODS, IEP_GRID_ID, IEP_PLANS, SCHOOL_DAYS } from "@/lib/masarat/
 import {
   sessionSchedule,
   daySchedule,
+  attendanceKey,
+  setAttendance,
   schoolWeek,
   achievementDate,
   teacherTimetable,
@@ -141,6 +143,24 @@ const TASK_TONES = [
   "border-s-primary bg-primary-soft",
 ];
 
+function AttendanceButtons({ state, update, studentId, date, period, subject }: {
+  state: AppState; update: Update; studentId: string; date: string; period: number | null; subject: string;
+}) {
+  if (period === null) return <p className="px-3 pb-2 text-xs text-muted-foreground">حددي رقم الحصة في سجلها لتسجيل الحضور.</p>;
+  const status = (state.tools.records["attendance"] ?? []).find((record) => record.id === attendanceKey(studentId, date, period, subject))?.values["status"];
+  return (
+    <div role="group" aria-label={`حضور ${subject} الحصة ${period} بتاريخ ${date}`} className="flex flex-wrap items-center gap-2 px-3 pb-2">
+      {(["حضرت", "غياب"] as const).map((value) => (
+        <Button key={value} size="sm" variant={status === value ? "default" : "outline"} aria-pressed={status === value}
+          onClick={() => update((s) => setAttendance(s, studentId, date, period, subject, value, new Date().toISOString()))}>
+          {value}
+        </Button>
+      ))}
+      <span className="text-xs text-muted-foreground">{status ? `الحالة: ${status}` : "لم يُسجل الحضور"}</span>
+    </div>
+  );
+}
+
 /** حصص اليوم من جداول حصص المواد في خطط الطالبات؛ الضغط يفتح ملف الطالبة. لا يُخزَّن شيء. */
 export function TodayTasks({ state, update, onView }: { state: AppState; update: Update; onView: (view: SectionId) => void }) {
   const today = todayIso();
@@ -176,6 +196,8 @@ export function TodayTasks({ state, update, onView }: { state: AppState; update:
                 <span className="min-w-0 text-sm">{IEP_PLANS.find((plan) => plan.formId === row.planId)?.label}</span>
                 <span className="min-w-0 text-sm text-muted-foreground">{row.text}</span>
               </button>
+              <AttendanceButtons state={state} update={update} studentId={row.studentId} date={today} period={row.period + 1}
+                subject={IEP_PLANS.find((plan) => plan.formId === row.planId)?.label ?? ""} />
             </li>
           ))}
         </ul>
@@ -185,7 +207,7 @@ export function TodayTasks({ state, update, onView }: { state: AppState; update:
 }
 
 /** جدول الحصص الأسبوعي في الرئيسية: كل يوم بتاريخه، وفيه المجدول من خطط الطالبات وما نُفّذ فعلاً في ذلك التاريخ. */
-export function WeekSchedule({ state, update, onView }: { state: AppState; update: Update; onView: (view: SectionId) => void }) {
+export function WeekSchedule({ state, update, onView, studentId }: { state: AppState; update: Update; onView: (view: SectionId) => void; studentId?: string }) {
   const [offset, setOffset] = useState(0);
   const today = todayIso();
   const anchor = new Date(`${today}T00:00:00Z`);
@@ -194,7 +216,7 @@ export function WeekSchedule({ state, update, onView }: { state: AppState; updat
   const sessions = state.tools.records["sessions"] ?? [];
   const days = week.map((iso) => ({
     iso,
-    rows: daySchedule(state.students, state.caseFiles, sessions, iso, IEP_PLANS, IEP_GRID_ID, DAY_PERIODS),
+    rows: daySchedule(state.students, state.caseFiles, sessions, iso, IEP_PLANS, IEP_GRID_ID, DAY_PERIODS).filter((row) => !studentId || row.studentId === studentId),
   }));
   const total = days.reduce((sum, day) => sum + day.rows.length, 0);
   const first = week[0] ?? today;
@@ -214,6 +236,7 @@ export function WeekSchedule({ state, update, onView }: { state: AppState; updat
       </div>
       <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
         المجدول يُؤخذ من «جدول الحصص» في الخطة الفردية لكل مادة، وعلامة «نُفّذت» تظهر للحصة المسجلة بتاريخ ذلك اليوم.
+        الحضور والغياب يُحفظان لكل حصة بتاريخها؛ «حضرت» لا تعني إتقان الهدف.
       </p>
       <div className="mt-3 grid gap-3 lg:grid-cols-2">
         {days.map((day, d) => (
@@ -260,6 +283,7 @@ export function WeekSchedule({ state, update, onView }: { state: AppState; updat
                         <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-bold text-muted-foreground">مجدولة</span>
                       )}
                     </button>
+                    <AttendanceButtons state={state} update={update} studentId={row.studentId} date={day.iso} period={row.period} subject={row.subject} />
                   </li>
                 ))}
               </ul>
