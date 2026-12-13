@@ -9,6 +9,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { DAY_PERIODS, IEP_GRID_ID, IEP_PLANS, SCHOOL_DAYS } from "@/lib/masarat/caseForms";
 import {
   sessionSchedule,
+  daySchedule,
+  schoolWeek,
   achievementDate,
   teacherTimetable,
   approvePlan,
@@ -178,6 +180,93 @@ export function TodayTasks({ state, update, onView }: { state: AppState; update:
           ))}
         </ul>
       )}
+    </Section>
+  );
+}
+
+/** جدول الحصص الأسبوعي في الرئيسية: كل يوم بتاريخه، وفيه المجدول من خطط الطالبات وما نُفّذ فعلاً في ذلك التاريخ. */
+export function WeekSchedule({ state, update, onView }: { state: AppState; update: Update; onView: (view: SectionId) => void }) {
+  const [offset, setOffset] = useState(0);
+  const today = todayIso();
+  const anchor = new Date(`${today}T00:00:00Z`);
+  anchor.setUTCDate(anchor.getUTCDate() + offset * 7);
+  const week = schoolWeek(anchor.toISOString().slice(0, 10), SCHOOL_DAYS.length);
+  const sessions = state.tools.records["sessions"] ?? [];
+  const days = week.map((iso) => ({
+    iso,
+    rows: daySchedule(state.students, state.caseFiles, sessions, iso, IEP_PLANS, IEP_GRID_ID, DAY_PERIODS),
+  }));
+  const total = days.reduce((sum, day) => sum + day.rows.length, 0);
+  const first = week[0] ?? today;
+  const last = week[week.length - 1] ?? today;
+  return (
+    <Section icon="🗓️" title="جدول الحصص" badge={`${hijriDate(first)} – ${hijriDate(last)} · ${total} حصة`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="outline" onClick={() => setOffset((n) => n - 1)}>
+          الأسبوع السابق
+        </Button>
+        <Button size="sm" variant={offset === 0 ? "default" : "outline"} onClick={() => setOffset(0)}>
+          هذا الأسبوع
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => setOffset((n) => n + 1)}>
+          الأسبوع التالي
+        </Button>
+      </div>
+      <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+        المجدول يُؤخذ من «جدول الحصص» في الخطة الفردية لكل مادة، وعلامة «نُفّذت» تظهر للحصة المسجلة بتاريخ ذلك اليوم.
+      </p>
+      <div className="mt-3 grid gap-3 lg:grid-cols-2">
+        {days.map((day, d) => (
+          <article
+            key={day.iso}
+            aria-label={`حصص ${dayName(day.iso)} ${day.iso}`}
+            className={cn("min-w-0 overflow-hidden rounded-xl border bg-background", day.iso === today && "border-primary ring-2 ring-primary/30")}
+          >
+            <header className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-s-4 px-3 py-2", TASK_TONES[d % TASK_TONES.length])}>
+              <h3 className="min-w-0 font-extrabold">
+                {dayName(day.iso)}
+                {day.iso === today && <span className="ms-2 rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">اليوم</span>}
+              </h3>
+              <p className="text-sm font-bold">
+                {hijriDate(day.iso)} · <bdi dir="ltr">{day.iso}</bdi>
+              </p>
+            </header>
+            {day.rows.length === 0 ? (
+              <p className="px-3 py-3 text-sm text-muted-foreground">لا حصص في هذا اليوم.</p>
+            ) : (
+              <ul className="divide-y">
+                {day.rows.map((row, i) => (
+                  <li key={`${row.studentId}-${row.subject}-${row.period ?? "x"}-${i}`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        update((s) => ({ ...s, activeStudentId: row.studentId }));
+                        onView("student-file");
+                      }}
+                      className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 text-start hover:bg-muted"
+                    >
+                      <span className="grid size-9 place-items-center rounded-lg bg-muted text-sm font-extrabold" aria-label={row.period ? `الحصة ${row.period}` : "الحصة غير محددة"}>
+                        {row.period ?? "–"}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block font-bold">{row.name}</span>
+                        <span className="block text-sm text-muted-foreground">
+                          {[row.subject, row.lesson || row.text].filter(Boolean).join(" · ")}
+                        </span>
+                      </span>
+                      {row.lesson ? (
+                        <span className="rounded-full bg-success/15 px-2 py-0.5 text-xs font-bold text-success">نُفّذت ✓</span>
+                      ) : (
+                        <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-bold text-muted-foreground">مجدولة</span>
+                      )}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </article>
+        ))}
+      </div>
     </Section>
   );
 }

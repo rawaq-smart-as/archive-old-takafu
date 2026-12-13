@@ -1146,6 +1146,72 @@ export function teacherTimetable(
   );
 }
 
+/** أيام الأسبوع الدراسي (الأحد–الخميس) الذي يقع فيه التاريخ، بصيغة ISO. */
+export function schoolWeek(iso: string, days: number): string[] {
+  const date = asUtc(iso);
+  if (!date) return [];
+  const sunday = date.getTime() - date.getUTCDay() * 86_400_000;
+  return Array.from({ length: days }, (_, i) => new Date(sunday + i * 86_400_000).toISOString().slice(0, 10));
+}
+
+export interface DayScheduleRow {
+  studentId: string;
+  name: string;
+  /** رقم الحصة (1…)، أو null لحصة منفذة لم يُكتب رقمها */
+  period: number | null;
+  subject: string;
+  /** ما كُتب في خانة جدول الحصص، إن كانت الحصة مجدولة */
+  text: string;
+  scheduled: boolean;
+  /** الدرس المنفذ في هذا التاريخ، إن سُجّلت له حصة */
+  lesson: string;
+}
+
+/**
+ * حصص يوم بتاريخه: المجدول من جداول حصص المواد في خطط الطالبات، ومعه ما نُفّذ فعلاً في ذلك التاريخ.
+ * الحصة المنفذة تُربط بخانتها المجدولة (الطالبة والمادة ورقم الحصة) فلا تظهر مرتين، وغير المجدولة تظهر صفاً مستقلاً.
+ */
+export function daySchedule(
+  students: readonly Student[],
+  caseFiles: Record<string, Record<string, Record<string, string>>>,
+  sessions: readonly ToolRecord[],
+  iso: string,
+  plans: readonly { formId: string; label: string }[],
+  gridId: string,
+  periods: number,
+): DayScheduleRow[] {
+  const date = asUtc(iso);
+  if (!date) return [];
+  const dayIndex = date.getUTCDay();
+  const rows: (DayScheduleRow & { planId: string | null })[] = [];
+  for (const student of students) {
+    for (const plan of plans) {
+      for (let p = 0; p < periods; p += 1) {
+        const text = (caseFiles[student.id]?.[plan.formId]?.[tableKey(gridId, dayIndex, p)] ?? "").trim();
+        if (text)
+          rows.push({ studentId: student.id, name: student.name, period: p + 1, subject: plan.label, text, scheduled: true, lesson: "", planId: plan.formId });
+      }
+    }
+  }
+  for (const session of sessions) {
+    if ((session.values["date"] ?? "") !== iso) continue;
+    const student = students.find((item) => item.id === session.studentId);
+    if (!student) continue;
+    const subject = (session.values["subject"] ?? "").trim();
+    const planId = iepPlanOfSubject(subject);
+    const period = Number(session.values["period"] ?? "") || null;
+    const lesson = (session.values["lesson"] ?? "").trim() || "حصة منفذة";
+    const mine = rows.filter((row) => row.studentId === student.id && row.scheduled && planId !== null && row.planId === planId && !row.lesson);
+    const slot = period ? mine.find((row) => row.period === period) : mine[0];
+    if (slot) slot.lesson = lesson;
+    else
+      rows.push({ studentId: student.id, name: student.name, period, subject: plans.find((plan) => plan.formId === planId)?.label ?? subject, text: "", scheduled: false, lesson, planId });
+  }
+  return rows
+    .sort((a, b) => (a.period ?? 99) - (b.period ?? 99) || a.name.localeCompare(b.name, "ar"))
+    .map(({ planId: _planId, ...row }) => row);
+}
+
 export interface SessionSchedule {
   /** اسم اليوم محسوباً من التاريخ، فلا يختلف اليوم عن التاريخ */
   day: string;

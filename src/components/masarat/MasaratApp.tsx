@@ -88,7 +88,8 @@ import { AgentCard, ArchiveLog, IndexCard, MeasureCards, Report, WritingNotes } 
 import { SectionIcon } from "./icons";
 import { Smartboard } from "./Smartboard";
 import { HomeCards,
-  TodayTasks, PerformanceReport, PlanApprovalCard, Rail, ToolView } from "./Tools";
+  TodayTasks,
+  WeekSchedule, PerformanceReport, PlanApprovalCard, Rail, ToolView } from "./Tools";
 import type { EvidenceImages } from "./Tools";
 
 const SELECT_CLASS =
@@ -753,6 +754,7 @@ function Workspace({
           )}
 
           {!preview && view === "home" && <TodayTasks state={state} update={update} onView={onView} />}
+          {!preview && view === "home" && <WeekSchedule state={state} update={update} onView={onView} />}
           {!preview && view === "home" && <HomeCards onView={onView} />}
           {preview ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-accent px-4 py-3 text-accent-foreground">

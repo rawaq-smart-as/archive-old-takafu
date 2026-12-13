@@ -50,3 +50,4 @@ use the editor.
 - Performance evidence (`PERFORMANCE_ELEMENTS`): platform counts via `evidenceCount`, never stored; uploads under `state.attachments[TEACHER_FILES_ID]`, slot `performanceSlot(n)`; prints via `job.performance` → `PerformanceReport`, and the job effect waits for report images before `window.print()`.
 - `StudentPlans.tsx` (students/cases/plans views) and `StudentFile.tsx` (view `student-file`) show a student's subject plans, files, timetable and follow-up; they store nothing. Why: the teacher looks for plans inside the student's file.
 - Follow-up sheets, lesson files and lesson icons, student-name privacy for model input and attached PDFs: `src/lib/masarat/AGENTS.md`.
+- The home «جدول الحصص» (`WeekSchedule`) derives each dated day from plan grids plus sessions via `daySchedule`/`schoolWeek`; it stores nothing. Why: the timetable has one source, the subject plan's grid.

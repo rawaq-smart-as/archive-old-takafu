@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import { lessonsFor } from "@/lib/masarat/lessons";
 import { CASE_FORMS, IEP_PLANS, IEP_STEPS } from "@/lib/masarat/caseForms";
 import {
+  daySchedule,
+  tableKey,
+  schoolWeek,
   fieldsProgress,
   goalLog,
   lessonSlot,
@@ -696,5 +699,30 @@ describe("استيراد دروس الطالبة وملفاتها", () => {
     expect(again.state.tools.records["sessions"]).toHaveLength(3);
     expect(again.state.attachments["s1"]?.[lessonSlot("iep", "المثنى")]).toHaveLength(1);
     expect(again.lessonsAdded).toBe(0);
+  });
+});
+
+describe("جدول الحصص بحسب اليوم والتاريخ", () => {
+  const students: Student[] = [{ id: "s1", name: "طالبة أ", grade: "أول متوسط" }];
+  const session = (values: Record<string, string>) => ({ id: values["lesson"] ?? "x", studentId: "s1", values, updatedAt: "", history: [] });
+
+  it("الأسبوع الدراسي من الأحد إلى الخميس", () => {
+    expect(schoolWeek("2026-11-17", 5)).toEqual(["2026-11-15", "2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19"]);
+  });
+
+  it("الحصة المنفذة تُربط بخانتها المجدولة ولا تتكرر، وغير المجدولة تظهر مستقلة", () => {
+    // 2026-11-16 يوم الاثنين (ترتيبه 1)، والحصة الأولى رياضيات
+    const caseFiles = { s1: { "iep-math": { [tableKey("grid", 1, 0)]: "غرفة المصادر" } } };
+    const sessions = [
+      session({ subject: "الرياضيات", lesson: "طرح الأعداد", date: "2026-11-16", period: "1" }),
+      session({ subject: "لغتي الخالدة", lesson: "فعل الأمر", date: "2026-11-16", period: "7" }),
+      session({ subject: "الرياضيات", lesson: "يوم آخر", date: "2026-11-17", period: "2" }),
+    ];
+    const rows = daySchedule(students, caseFiles, sessions, "2026-11-16", IEP_PLANS, "grid", 7);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ period: 1, scheduled: true, lesson: "طرح الأعداد", text: "غرفة المصادر" });
+    expect(rows[1]).toMatchObject({ period: 7, scheduled: false, lesson: "فعل الأمر" });
+    const empty = daySchedule(students, caseFiles, [], "2026-11-16", IEP_PLANS, "grid", 7);
+    expect(empty).toEqual([expect.objectContaining({ period: 1, scheduled: true, lesson: "" })]);
   });
 });
