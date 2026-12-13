@@ -760,7 +760,7 @@ function Workspace({
               <ul className="mt-4 flex flex-wrap gap-2 text-sm">
                 {[
                   "مصممة المبادرة: المعلمة / عذاء الحارثي",
-                  "الوكيلة التعليمية: أ. مريم القحطاني",
+                  "الوكيلة المدرسية: مريم القحطاني",
                   "مديرة المدرسة: أ. أمنة الرشيدي",
                 ].map((line) => (
                   <li key={line} className="rounded-full bg-primary-foreground/15 px-3 py-1.5">
