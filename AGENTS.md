@@ -39,8 +39,6 @@ use the editor.
 - Every print/Word export goes through the export job state in `MasaratApp.tsx`, which decides what `#masarat-report` holds. Why: the student report and case forms share that one print element.
 - Assistant and cloud-storage rules: `src/lib/masarat/AGENTS.md`.
 - The AI intervention plan runs in `src/lib/masarat/plan.server.ts` behind `plan.functions.ts`; `MasaratApp` only receives it as the `planner` prop from the route. Why: the standalone HTML bundle shares the components and must not import server code.
-- Never send a student's name or id to the model; the plan input carries grade, subject, skill, scores and teacher notes only.
-- Attached PDFs: metadata lives in the localStorage state (`attachments`), the bytes in IndexedDB via `src/lib/masarat/files.ts`, touched only from event handlers. Why: localStorage cannot hold PDFs and the standalone file must work offline.
 - Real students' data never goes into the repo or the standalone bundle; it reaches the app only through "استيراد ملف طالبة" (`parseStudentFile`/`applyStudentFile`), from a JSON file kept in the user's Files. Why: the app has no sign-in, so anything in code is public.
 - The IEP PDF agent extracts text in the browser with PDF.js, redacts the selected student's name and ID numbers, sends only that text through `extractIndividualPlan`, then adds it at once via `iepSuggestionValues`/`fillCaseValues` (empty fields only; replace on request) and marks the file `readAt`. Why: automate form filling without embedding or transmitting student identity.
 - Adding a student from a PDF (`PdfStudentImport.tsx`) gets her name on-device via `guessStudentIdentity` (or the teacher types it) before any model call; PDF text passes `repairPdfArabic` and redaction matches both orders of «لا». Why: redaction needs the name first, and PDF.js reverses the lam-alef ligature.
@@ -51,4 +49,4 @@ use the editor.
 - Printing a subject plan (`CaseReport` with `sessions`) appends its follow-up-by-skill table; the timetable prints from the plan's `grid`.
 - Performance evidence (`PERFORMANCE_ELEMENTS`): platform counts via `evidenceCount`, never stored; uploads under `state.attachments[TEACHER_FILES_ID]`, slot `performanceSlot(n)`; prints via `job.performance` → `PerformanceReport`, and the job effect waits for report images before `window.print()`.
 - `StudentPlans.tsx` (students/cases/plans views) and `StudentFile.tsx` (view `student-file`) show a student's subject plans, files, timetable and follow-up; they store nothing. Why: the teacher looks for plans inside the student's file.
-- Follow-up sheets, lesson files and lesson icons: `src/lib/masarat/AGENTS.md`.
+- Follow-up sheets, lesson files and lesson icons, student-name privacy for model input and attached PDFs: `src/lib/masarat/AGENTS.md`.
