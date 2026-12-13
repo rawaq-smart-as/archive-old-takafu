@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CASE_FORMS, IEP_PLANS, isIepForm } from "@/lib/masarat/caseForms";
 import { INSPIRING_WORDS } from "@/lib/masarat/lessonKit";
-import { STRATEGIC_SLOT, lessonSlot, followUpBySkill, goalLog, isLessonSlot, goalNumbers, goalsSheet, hijriDate, strategicSheet, tableKey } from "@/lib/masarat/logic";
+import { HOMEWORK_SLOT, STRATEGIC_SLOT, lessonSlot, followUpBySkill, goalLog, isLessonSlot, goalNumbers, goalsSheet, hijriDate, strategicSheet, tableKey } from "@/lib/masarat/logic";
 import type { SectionId } from "@/lib/masarat/tools";
 import type { Attachment, Student, ToolRecord } from "@/lib/masarat/types";
 
@@ -228,7 +228,7 @@ export function StudentFile({
     }
   };
   const strategic = strategicSheet(sessions, student.id);
-  const others = Object.entries(files).filter(([slot, list]) => !isIepForm(slot) && !isLessonSlot(slot) && list.length > 0);
+  const others = Object.entries(files).filter(([slot, list]) => slot !== HOMEWORK_SLOT && !isIepForm(slot) && !isLessonSlot(slot) && list.length > 0);
   const slotLabel = (slot: string) => {
     const form = CASE_FORMS.find((item) => item.id === slot);
     return form ? `نموذج (${form.number}): ${form.title}` : "ملف الخطط";
@@ -529,6 +529,15 @@ export function StudentFile({
           كل ملفات الطالبة مرتبة في قوائم: الخطط، ثم ملفات كل درس، ثم التدريس الاستراتيجي، ثم بقية النماذج.
         </p>
         <div className="space-y-2">
+          <Section sub icon="📝" tone="amber" defaultOpen={false} title="الواجب وورقة العمل" badge={`${(files[HOMEWORK_SLOT] ?? []).length} ملف`}>
+            <Attachments
+              label="أوراق الواجب والعمل"
+              hint="افتحي الورقة باسمها لمعاينتها أو حفظها. إرفاق الورقة لا يسجل حصة أو إنجازاً."
+              items={files[HOMEWORK_SLOT] ?? []}
+              onAdd={(a) => onAttach(HOMEWORK_SLOT, a)}
+              onRemove={(id) => onDetach(HOMEWORK_SLOT, id)}
+            />
+          </Section>
           {IEP_PLANS.map((plan) => (
             <Section key={plan.formId} sub icon="📎" tone="blue" defaultOpen={false} title={`ملفات خطة ${plan.label}`} badge={`${(files[plan.formId] ?? []).length} ملف`}>
               <Attachments

@@ -4,6 +4,7 @@ import { lessonsFor } from "@/lib/masarat/lessons";
 import { CASE_FORMS, IEP_PLANS, IEP_STEPS } from "@/lib/masarat/caseForms";
 import {
   daySchedule,
+  HOMEWORK_SLOT,
   tableKey,
   schoolWeek,
   fieldsProgress,
@@ -280,6 +281,21 @@ describe("استيراد ملف طالبة", () => {
   it("يرفض ما ليس ملف طالبة", () => {
     expect(parseStudentFile({ hello: 1 })).toBeNull();
     expect(parseStudentFile({ ...raw, student: { name: "نورة", grade: "رابع" } })).toBeNull();
+  });
+
+  it("يضيف ورقة الواجب للطالبة وحدها بلا تغيير الحصص أو تكرار الورقة", () => {
+    const file = parseStudentFile({ ...raw, caseFile: {}, files: [{ slot: HOMEWORK_SLOT, name: "ورقة عمل.pdf", data: "AAAA" }] });
+    if (!file) throw new Error("file");
+    const base = { ...defaultState(), students: [{ id: "s9", name: "نورة", grade: "ثالث متوسط" as const }, { id: "s8", name: "سارة", grade: "أول متوسط" as const }] };
+    const attachment = { id: "w1", name: "ورقة عمل.pdf", size: 3, addedAt: "2026-12-13T00:00:00Z" };
+    const first = applyStudentFile(base, file, "new", [{ slot: HOMEWORK_SLOT, attachment }]);
+    const again = applyStudentFile(first.state, file, "new2", [{ slot: HOMEWORK_SLOT, attachment: { ...attachment, id: "w2" } }]);
+    expect(file.files).toHaveLength(1);
+    expect(attachmentsOf(again.state, "s9", HOMEWORK_SLOT)).toEqual([attachment]);
+    expect(attachmentsOf(again.state, "s8", HOMEWORK_SLOT)).toEqual([]);
+    expect(again.state.tools.records["sessions"]).toEqual(base.tools.records["sessions"]);
+    expect(again.state.caseFiles).toEqual(first.state.caseFiles);
+    expect(again.state.students).toEqual(base.students);
   });
 
   it("ينشئ ملفاً جديداً للطالبة ويضع النماذج والمرفقات في مواضعها", () => {

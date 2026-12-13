@@ -579,7 +579,7 @@ export function parseStudentFile(raw: unknown): StudentFile | null {
       if (!isRecord(item)) continue;
       const { slot, name: fileName, data } = item;
       if (typeof slot !== "string" || typeof fileName !== "string" || typeof data !== "string") continue;
-      if (slot !== PLANS_SLOT && slot !== STRATEGIC_SLOT && !/^lesson#\d+$/.test(slot) && !formIds.has(slot)) continue;
+      if (slot !== PLANS_SLOT && slot !== STRATEGIC_SLOT && slot !== HOMEWORK_SLOT && !/^lesson#\d+$/.test(slot) && !formIds.has(slot)) continue;
       files.push({ slot, name: fileName, data });
     }
   }
@@ -611,6 +611,9 @@ export function parseStudentFile(raw: unknown): StudentFile | null {
 
 /** موضع ملفات «التدريس الاستراتيجي» في مرفقات الطالبة. */
 export const STRATEGIC_SLOT = "strategic";
+
+/** أوراق الواجب المستقلة؛ إرفاقها لا ينشئ حصة ولا يسجل إنجازاً. */
+export const HOMEWORK_SLOT = "homework";
 
 /** كلمات اسم الدرس بعد توحيد الكتابة: بلا تشكيل ولا «ال» ولا كلمات عامة مثل درس وحصة. */
 export function lessonWords(name: string): string[] {
