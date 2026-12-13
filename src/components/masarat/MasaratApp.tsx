@@ -211,11 +211,13 @@ function ImportStudentButton({
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const load = async (source: File) => {
-    setError(null);
+  /** يستورد ملفاً واحداً ويعيد اسم الطالبة، أو null إن لم يُستورد. order يميّز معرّفات ملفات اختيرت معاً. */
+  const load = async (source: File, order = 0): Promise<string | null> => {
+    // خطأ ملف سابق في المجموعة نفسها يبقى ظاهراً
+    if (order === 0) setError(null);
     if (onPdf && /\.pdf$/i.test(source.name)) {
       onPdf(source);
-      return;
+      return null;
     }
     setBusy(true);
     try {
@@ -228,14 +230,14 @@ function ImportStudentButton({
             ? "اخترتِ ملف PDF. اختاري هنا ملف الطالبة الذي ينتهي اسمه بـ json، أما خطة PDF فتُعبّأ من «ملف الحالة» ← نموذج رقم (9) ← «قراءة خطة PDF»."
             : `الملف «${source.name}» ليس ملف طالبة. اختاري الملف الذي ينتهي اسمه بـ json كما نزّلتِه دون تعديل.`,
         );
-        return;
+        return null;
       }
       const file = parseStudentFile(raw);
       if (!file) {
-        setError("هذا ليس ملف طالبة صالحاً للمنصة.");
-        return;
+        setError(`الملف «${source.name}» ليس ملف طالبة صالحاً للمنصة.`);
+        return null;
       }
-      const stamp = Date.now().toString(36);
+      const stamp = (Date.now() + order).toString(36);
       const attachments: { slot: string; attachment: Attachment }[] = [];
       let skipped = 0;
       for (const [i, item] of file.files.entries()) {
@@ -269,12 +271,27 @@ function ImportStudentButton({
             ? " تعذّر حفظ ملف PDF المرفق على هذا المتصفح؛ أرفقيه من زر «إرفاق PDF»."
             : ""),
       );
+      return file.student.name;
     } catch (cause) {
       console.error("masarat import failed", cause);
       setError("تعذّر إدخال الملف في المنصة. حدّثي الصفحة ثم أعيدي المحاولة.");
+      return null;
     } finally {
       setBusy(false);
     }
+  };
+  /** عدة ملفات تُستورد واحداً بعد الآخر، ثم تُذكر أسماء من استُوردت ملفاتهن. */
+  const loadAll = async (sources: File[]) => {
+    const names: string[] = [];
+    for (const [order, source] of sources.entries()) {
+      const name = await load(source, order);
+      if (name) names.push(name);
+    }
+    if (sources.length > 1 && names.length > 0)
+      onImport(
+        (state) => state,
+        `تم استيراد ${names.length} من ${sources.length} ملفات: ${[...new Set(names)].join("، ")}. الدروس المسجلة من قبل لم تتكرر، وملفات كل طالبة داخل «ملف الطالبة».`,
+      );
   };
   return (
     <div className="grid gap-1">
@@ -284,10 +301,11 @@ function ImportStudentButton({
         accept={onPdf ? "application/json,.json,application/pdf,.pdf" : "application/json,.json"}
         className="sr-only"
         aria-label="اختيار ملف طالبة للاستيراد"
+        multiple
         onChange={(e) => {
-          const source = e.target.files?.[0];
+          const sources = Array.from(e.target.files ?? []);
           e.target.value = "";
-          if (source) void load(source);
+          if (sources.length > 0) void loadAll(sources);
         }}
       />
       <Button
