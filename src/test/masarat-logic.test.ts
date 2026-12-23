@@ -540,11 +540,11 @@ describe("شواهد الأداء الوظيفي", () => {
 
 describe("المساعدة الذكية", () => {
   it("تحجب اسم الطالبة كاملاً أو جزءاً منه ولا تمس كلمات أخرى", () => {
-    const out = hideStudentNames("حضّري درساً لغلا البقمي ثم راجعي مع غلا. الغلاء مرتفع", ["غلا البقمي"]);
-    expect(out).not.toContain("غلا البقمي");
-    expect(out).not.toMatch(/(^|\s)غلا[.\s]/);
+    const out = hideStudentNames("حضّري درساً لسما العتيبي ثم راجعي مع سما. السماء صافية", ["سما العتيبي"]);
+    expect(out).not.toContain("سما العتيبي");
+    expect(out).not.toMatch(/(^|\s)سما[.\s]/);
     expect(out).toContain("الطالبة");
-    expect(out).toContain("الغلاء");
+    expect(out).toContain("السماء");
   });
 
   it("ملخص الطالبة يحمل صفها وأهداف خطتها ومهاراتها دون اسمها", () => {
@@ -580,9 +580,9 @@ describe("النسخ الاحتياطي: لا تُفقد معلومة", () => {
   });
 
   it("ينبّه إلى الطالبات الموجودات على الجهاز وغير الموجودات في النسخة", () => {
-    const device = addStudents(defaultState(), ["غلا", "جمانة"], "أول متوسط", "s");
-    const copy = addStudents(defaultState(), ["غلا"], "أول متوسط", "c");
-    expect(studentsLostByRestore(device, copy)).toEqual(["جمانة"]);
+    const device = addStudents(defaultState(), ["سما", "ريم"], "أول متوسط", "s");
+    const copy = addStudents(defaultState(), ["سما"], "أول متوسط", "c");
+    expect(studentsLostByRestore(device, copy)).toEqual(["ريم"]);
     expect(studentsLostByRestore(copy, device)).toEqual([]);
   });
 
