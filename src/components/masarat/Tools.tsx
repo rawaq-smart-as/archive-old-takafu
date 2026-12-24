@@ -82,6 +82,7 @@ export function Rail({ view, onView }: { view: SectionId; onView: (view: Section
   const inHub = SECTIONS.some((section) => section.id === view && section.hub);
   return (
     <nav
+      data-takafu-rail
       aria-label="أقسام المنصة"
       className="no-print z-40 flex gap-1 overflow-x-auto border-b bg-card p-1.5 md:fixed md:inset-y-0 md:start-0 md:w-52 md:flex-col md:overflow-x-hidden md:overflow-y-auto md:border-b-0 md:border-e md:p-3"
     >
@@ -113,12 +114,13 @@ const CARD_CLASS =
 
 function IconCard({ icon, title, hint, onClick }: { icon: string; title: string; hint: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className={CARD_CLASS}>
+    <button type="button" onClick={onClick} className={CARD_CLASS} data-takafu-card>
       <SectionIcon id={icon} tile />
       <span className="min-w-0">
         <span className="block text-base font-extrabold leading-snug">{title}</span>
         <span className="block text-sm leading-relaxed text-muted-foreground">{hint}</span>
       </span>
+      <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
     </button>
   );
 }

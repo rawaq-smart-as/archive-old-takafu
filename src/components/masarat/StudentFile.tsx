@@ -259,7 +259,7 @@ export function StudentFile({
   );
   return (
     <>
-      <div className="relative mb-4 overflow-hidden rounded-3xl bg-linear-to-l from-primary to-tone-violet p-5 text-primary-foreground shadow-lg">
+      <div className="relative mb-4 overflow-hidden rounded-3xl bg-linear-to-l from-primary to-tone-violet p-5 text-primary-foreground shadow-lg" data-takafu-student-banner>
         <span aria-hidden="true" className="absolute -left-6 -top-8 size-32 rounded-full bg-primary-foreground/10" />
         <span aria-hidden="true" className="absolute -bottom-10 left-24 size-24 rounded-full bg-primary-foreground/10" />
         <p className="text-sm font-medium opacity-90">برنامج يسير التعليمي · ملف {student.name}</p>
@@ -532,7 +532,7 @@ export function StudentFile({
           <ClipboardList aria-hidden="true" className="size-4" />
           كل ملفات الطالبة مرتبة في قوائم: الخطط، ثم ملفات كل درس، ثم التدريس الاستراتيجي، ثم بقية النماذج.
         </p>
-        <div className="space-y-2">
+        <div className="space-y-2" data-takafu-file-grid>
           <Section sub icon="📝" tone="amber" defaultOpen={false} title="الواجب وورقة العمل" badge={`${(files[HOMEWORK_SLOT] ?? []).length} ملف`}>
             <Attachments
               label="أوراق الواجب والعمل"

@@ -122,7 +122,7 @@ export function Attachments({
   };
 
   return (
-    <div className="rounded-xl border border-dashed p-3">
+    <div className="rounded-xl border border-dashed p-3" data-takafu-attachments>
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
         <p className="min-w-0 font-bold">
           {label} <span className="font-normal text-muted-foreground">({items.length})</span>

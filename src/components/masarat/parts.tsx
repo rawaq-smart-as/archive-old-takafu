@@ -43,6 +43,8 @@ export function Section({
   const Heading = sub ? "h3" : "h2";
   return (
     <section
+      data-takafu-section={sub ? "sub" : "main"}
+      data-open={open}
       className={cn(
         "relative min-w-0 overflow-hidden border bg-card",
         sub ? "rounded-xl" : "rounded-2xl shadow-soft",
@@ -84,7 +86,7 @@ export function Section({
         </Heading>
         {action && <div className="flex min-w-0 flex-wrap items-center gap-1.5">{action}</div>}
       </div>
-      <div id={bodyId} hidden={!open} className={cn("ps-4 pe-3", sub ? "py-3" : "py-4 sm:ps-5 sm:pe-4")}>
+      <div id={bodyId} data-takafu-body hidden={!open} className={cn("ps-4 pe-3", sub ? "py-3" : "py-4 sm:ps-5 sm:pe-4")}>
         {children}
       </div>
     </section>

@@ -355,7 +355,7 @@ function AddLessonDialog({
       <DialogTrigger asChild>
         <Button variant="outline">+ درس</Button>
       </DialogTrigger>
-      <DialogContent dir="rtl" className="max-h-[90vh] overflow-y-auto">
+      <DialogContent dir="rtl" className="max-h-[90vh] overflow-y-auto" data-takafu-lesson-form>
         <DialogHeader className="text-start sm:text-start">
           <DialogTitle>درس جسر جديد في {SUBJECTS[subject].name}</DialogTitle>
           <DialogDescription>
@@ -385,6 +385,9 @@ function AddLessonDialog({
             setOpen(false);
           }}
         >
+          <fieldset>
+            <legend><span aria-hidden="true">١</span> هوية الدرس</legend>
+            <p className="text-sm text-muted-foreground">ابدئي بعنوان واضح والمهارة التي تستهدفينها. الحقلان مطلوبان.</p>
           <div className="space-y-1">
             <Label htmlFor="lesson-title">عنوان الدرس</Label>
             <Input
@@ -403,6 +406,10 @@ function AddLessonDialog({
               onChange={(e) => setSkill(e.target.value)}
             />
           </div>
+          </fieldset>
+          <fieldset>
+            <legend><span aria-hidden="true">٢</span> محتوى التعلّم</legend>
+            <p className="text-sm text-muted-foreground">أضيفي شرحاً قصيراً ونصاً مناسباً لطالبتكِ؛ يمكنكِ ترك هذه الحقول فارغة.</p>
           <div className="space-y-1">
             <Label htmlFor="lesson-explanation">شرح مبسّط</Label>
             <Textarea
@@ -419,6 +426,9 @@ function AddLessonDialog({
               onChange={(e) => setReading(e.target.value)}
             />
           </div>
+          </fieldset>
+          <fieldset>
+            <legend><span aria-hidden="true">٣</span> أمثلة للتطبيق</legend>
           <div className="space-y-1">
             <Label htmlFor="lesson-examples">أمثلة ناطقة (مثال في كل سطر)</Label>
             <Textarea
@@ -427,6 +437,7 @@ function AddLessonDialog({
               onChange={(e) => setExamples(e.target.value)}
             />
           </div>
+          </fieldset>
           <DialogFooter>
             <Button type="button" onClick={fireSubmit}>
               إضافة الدرس
@@ -654,7 +665,7 @@ function Workspace({
   };
 
   return (
-    <div className="min-h-screen overflow-x-clip">
+    <div className="min-h-screen overflow-x-clip" data-takafu-ui>
       {!preview && (
         <Rail
           view={view}
@@ -1033,7 +1044,11 @@ function Workspace({
 
           {showLessons && (
             <>
-              <section className="rounded-2xl border bg-card p-4 shadow-soft">
+              <section className="rounded-2xl border bg-card p-4 shadow-soft" data-takafu-lesson-picker>
+                <div className="mb-3">
+                  <h2 className="text-lg font-extrabold">مسار الدرس</h2>
+                  <p className="text-sm text-muted-foreground">اختاري المادة ثم الدرس، أو أضيفي درساً خاصاً بطالبتكِ.</p>
+                </div>
                 <div className="grid grid-cols-2 gap-3">
                   {(Object.keys(SUBJECTS) as SubjectId[]).map((id) => {
                     const active = lesson.subject === id;
@@ -1109,7 +1124,7 @@ function Workspace({
                 </p>
               )}
 
-              <section className="rounded-2xl border bg-card p-4 shadow-soft sm:p-5">
+              <section className="rounded-2xl border bg-card p-4 shadow-soft sm:p-5" data-takafu-lesson-heading>
                 <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-muted-foreground">
