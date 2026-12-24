@@ -16,8 +16,6 @@ const GOAL_HEADS = [
   "رقم الهدف التدريسي",
   "المهارة",
   "الاستراتيجية",
-  "الوسائل المستخدمة",
-  "التعزيز",
   "اليوم",
   "الحصة",
   "تاريخ التحقق*",
@@ -54,8 +52,6 @@ export function GoalsSheetTable({ rows, label }: { rows: GoalSheetRow[]; label: 
             <td>{row.teachGoal}</td>
             <td>{row.skill}</td>
             <td>{row.strategy}</td>
-            <td>{row.aids}</td>
-            <td>{row.reinforce}</td>
             <td>{row.day}</td>
             <td>{row.period}</td>
             <td>{hijri(row.verified)}</td>
@@ -150,6 +146,8 @@ export function DailyForm({ record }: { record: ToolRecord }) {
             <td>{hijri(date)}</td>
             <th scope="row">الحصة</th>
             <td>{v["period"] ?? ""}</td>
+            <th scope="row">زمن التدريس</th>
+            <td>{v["duration"] ?? ""}</td>
           </tr>
           <tr>
             <th scope="row">المادة</th>
@@ -221,6 +219,8 @@ export function FollowSheetReport({
           <td>{student.name}</td>
           <th scope="row">الصف</th>
           <td>{student.grade}</td>
+          <th scope="row">رقم الطالبة</th>
+          <td>{caseFile["assessment"]?.["studentNumber"] ?? "\u00a0"}</td>
           {extra.map(([head, value]) => [
             <th key={head} scope="row">
               {head}
@@ -331,7 +331,7 @@ export function FollowSheetReport({
           <Head title="ملخص متابعة تدريس الأهداف" right="صعوبات التعلم" />
           {who([
             ["مادة الصعوبة", plan?.label ?? ""],
-            ["رقم المجموعة في التدريس الجماعي", ""],
+            ["رقم المجموعة في التدريس الجماعي", caseFile[sheet.planId]?.["group"] ?? ""],
           ])}
           <GoalsSheetTable rows={goalsSheet(sessions, student.id, sheet.planId)} label="ملخص متابعة تدريس الأهداف" />
           <p>{GOALS_SHEET_NOTE}</p>

@@ -152,7 +152,7 @@ function AttendanceButtons({ state, update, studentId, date, period, subject }: 
   const status = (state.tools.records["attendance"] ?? []).find((record) => record.id === attendanceKey(studentId, date, period, subject))?.values["status"];
   return (
     <div role="group" aria-label={`حضور ${subject} الحصة ${period} بتاريخ ${date}`} className="flex flex-wrap items-center gap-2 px-3 pb-2">
-      {(["حضرت", "غياب"] as const).map((value) => (
+      {(["حضرت", "غياب", "متأخرة"] as const).map((value) => (
         <Button key={value} size="sm" variant={status === value ? "default" : "outline"} aria-pressed={status === value}
           onClick={() => update((s) => setAttendance(s, studentId, date, period, subject, value, new Date().toISOString()))}>
           {value}

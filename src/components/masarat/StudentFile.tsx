@@ -231,7 +231,7 @@ export function StudentFile({
     }
   };
   const strategic = strategicSheet(sessions, student.id);
-  const others = Object.entries(files).filter(([slot, list]) => slot !== HOMEWORK_SLOT && !isIepForm(slot) && !isLessonSlot(slot) && list.length > 0);
+  const others = Object.entries(files).filter(([slot, list]) => !slot.startsWith("assessment:") && slot !== HOMEWORK_SLOT && !isIepForm(slot) && !isLessonSlot(slot) && list.length > 0);
   const slotLabel = (slot: string) => {
     const form = CASE_FORMS.find((item) => item.id === slot);
     return form ? `نموذج (${form.number}): ${form.title}` : "ملف الخطط";

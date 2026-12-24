@@ -188,6 +188,8 @@ export function archiveLesson(
     skill: lesson.skill,
     pre: { ...record.pre },
     post: { ...record.post },
+    ...(record.preWriting !== undefined ? { preWriting: record.preWriting } : {}),
+    ...(record.postWriting !== undefined ? { postWriting: record.postWriting } : {}),
     index: equityIndex(record),
     writing: record.writing,
     notes: record.notes,
@@ -1355,12 +1357,61 @@ export function attendanceKey(studentId: string, date: string, period: number, s
 }
 
 /** Attendance is independent from taught sessions, evaluation and archived achievement. */
-export function setAttendance(state: AppState, studentId: string, date: string, period: number, subject: string, status: "حضرت" | "غياب", now: string): AppState {
+export function setAttendance(state: AppState, studentId: string, date: string, period: number, subject: string, status: "حضرت" | "غياب" | "متأخرة", now: string): AppState {
   if (!state.students.some((student) => student.id === studentId) || !validIso(date) || period < 1 || !Number.isInteger(period) || !subject.trim()) return state;
   return saveToolRecord(state, "attendance", {
     id: attendanceKey(studentId, date, period, subject), studentId,
     values: { date, period: String(period), subject, status },
   }, true, now);
+}
+
+export function workshopKey(studentId: string, lessonId: string): string {
+  return `workshop:${JSON.stringify([studentId, lessonId])}`;
+}
+
+export function workshopValues(state: AppState, studentId: string, lessonId: string): Record<string, string> {
+  return state.tools.records["workshop"]?.find(record => record.id === workshopKey(studentId, lessonId))?.values ?? {};
+}
+
+/** Workshop input never alters existing assessments, sessions or archive snapshots. */
+export function setWorkshopValue(state: AppState, studentId: string, lessonId: string, field: string, value: string, now: string): AppState {
+  if (!state.students.some(student => student.id === studentId) || state.records[recordKey(studentId, lessonId)]?.archived) return state;
+  return saveToolRecord(state, "workshop", {
+    id: workshopKey(studentId, lessonId), studentId,
+    values: { ...workshopValues(state, studentId, lessonId), [field]: value, lessonId },
+  }, true, now);
+}
+
+export function assessmentSlot(lessonId: string, phase: "pre" | "post"): string {
+  return `assessment:${JSON.stringify([lessonId, phase])}`;
+}
+
+/** Audio is an attachment, not a grade; old recordings and archive snapshots remain intact. */
+export function addAssessmentAudio(state: AppState, studentId: string, lessonId: string, phase: "pre" | "post", file: Attachment, date: string): AppState {
+  if (!state.students.some(student => student.id === studentId)) return state;
+  const key = recordKey(studentId, lessonId);
+  const record = state.records[key] ?? emptyRecord(date);
+  if (record.archived) return state;
+  return addAttachment({ ...state, records: { ...state.records, [key]: record } }, studentId, assessmentSlot(lessonId, phase), file);
+}
+
+export function attendanceRows(state: AppState, studentId: string, from = "", to = ""): ToolRecord[] {
+  return (state.tools.records["attendance"] ?? []).filter(record => record.studentId === studentId
+    && (!from || (record.values["date"] ?? "") >= from) && (!to || (record.values["date"] ?? "") <= to))
+    .sort((a, b) => (b.values["date"] ?? "").localeCompare(a.values["date"] ?? "") || Number(a.values["period"]) - Number(b.values["period"]));
+}
+
+export function assessmentSummary(record: LessonRecord): { strength: string; need: string; recommendation: string } {
+  const change = growth(record);
+  return {
+    strength: change === null ? "لم يكتمل القياس للحكم على التقدم." : change > 0 ? `تقدم بمقدار ${change} درجة عن القياس القبلي.` : "توجد قياسات مسجلة يمكن البناء عليها، دون مقارنة بطالبات أخريات.",
+    need: change === null ? "استكمال القياسين القبلي والبعدي." : change < 0 ? "مراجعة الصعوبة وأسلوب تقديم المهارة." : change === 0 ? "تدريب إضافي والتحقق من ثبات المهارة." : "تثبيت المهارة في موقف جديد.",
+    recommendation: change === null ? "راجعي القياسات قبل إصدار حكم تربوي." : change > 0 ? "نشاط تطبيقي قصير ثم مراجعة متباعدة." : "قسّمي المهارة إلى خطوة صغيرة، وقدّمي نموذجاً ثم أعيدي التقويم.",
+  };
+}
+
+export function matchedSteps(steps: string[], choices: Record<string, string>): number {
+  return steps.filter((_, index) => choices[String(index)] === String(index + 1)).length;
 }
 
 /** يقرأ ملف النسخة الاحتياطية الكاملة؛ null إن لم يكن ملف نسخة من هذه المنصة. */

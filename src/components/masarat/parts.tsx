@@ -76,7 +76,7 @@ export function Section({
             </span>
             <span className="min-w-0">{title}</span>
             {badge && (
-              <span className="shrink-0 rounded-full bg-card px-2 py-0.5 text-xs font-bold text-muted-foreground">{badge}</span>
+              <span data-takafu-badge className="shrink-0 rounded-full bg-card px-2 py-0.5 text-xs font-bold text-muted-foreground">{badge}</span>
             )}
             <ChevronDown
               aria-hidden="true"

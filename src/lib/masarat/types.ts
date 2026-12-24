@@ -61,6 +61,8 @@ export interface Score {
 
 export interface LessonRecord {
   date: string;
+  preWriting?: string;
+  postWriting?: string;
   pre: Score;
   post: Score;
   writing: string;
@@ -71,6 +73,8 @@ export interface LessonRecord {
 
 export interface ArchiveEntry {
   id: string;
+  preWriting?: string;
+  postWriting?: string;
   studentId: string;
   studentName: string;
   grade: Grade;

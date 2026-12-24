@@ -241,6 +241,7 @@ export const RECORD_TOOLS: RecordTool[] = [
       { id: "lesson", label: "المهارة / الدرس", kind: "text" },
       { id: "date", label: "تاريخ التنفيذ", kind: "date" },
       { id: "period", label: "الحصة", kind: "select", options: ["1", "2", "3", "4", "5", "6", "7"] },
+      { id: "duration", label: "زمن التدريس", kind: "text" },
       { id: "goal", label: "رقم الهدف قصير المدى", kind: "text" },
       { id: "teachGoal", label: "رقم الهدف التدريسي", kind: "text" },
       { id: "style", label: "أسلوب التدريس", kind: "select", options: ["مباشر", "غير مباشر"] },

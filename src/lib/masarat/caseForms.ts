@@ -94,6 +94,7 @@ const BASE_FORMS: CaseForm[] = [
     title: "البيانات والتقييم والتشخيص",
     fields: [
       h("أولاً: البحث الاجتماعي — البيانات الأولية"),
+      t("studentNumber", "رقم الطالبة في سجل المتابعة"),
       t("nationality", "الجنسية"),
       d("birth", "تاريخ الميلاد"),
       t("birthplace", "مكان الميلاد"),
@@ -245,6 +246,7 @@ const BASE_FORMS: CaseForm[] = [
       tb("team", "أعضاء فريق العمل", TEAM, 7),
       h("ثالثاً: جدول الطالبة"),
       t("periods", "عدد الحصص المقررة للطالبة في الأسبوع"),
+      t("group", "رقم المجموعة في التدريس الجماعي"),
       c("teaching", "نوع التدريس", [
         "فردي",
         "مجموعة",
@@ -466,7 +468,7 @@ export const IEP_STEPS: IepStep[] = [
     icon: "🗓️",
     part: "ثالثاً: جدول الطالبة",
     hint: "عدد حصص البرنامج في الأسبوع ونوع التدريس ومكانه، ثم جدول حصص هذه المادة. يجتمع مع جدول المادة الأخرى في الجدول الزمني بملف الحالة.",
-    fields: ["periods", "teaching", "place", "schedule", "grid"],
+    fields: ["periods", "group", "teaching", "place", "schedule", "grid"],
     related: ["weeks", "daily"],
   },
   {

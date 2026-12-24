@@ -46,6 +46,10 @@ import {
   todayIso,
   addStudents,
   parseStudentNames,
+  setWorkshopValue,
+  workshopValues,
+  assessmentSlot,
+  addAssessmentAudio,
 } from "@/lib/masarat/logic";
 import { useMasarat } from "@/lib/masarat/store";
 import { SECTIONS, isSectionId } from "@/lib/masarat/tools";
@@ -73,10 +77,14 @@ import type { AiStarter } from "./Assistant";
 import { FollowSheetReport } from "./FollowSheets";
 import type { FollowSheet } from "./FollowSheets";
 import { StudentFile } from "./StudentFile";
+import { StudentLearningRecord, LearningSummary } from "./StudentLearningRecord";
+import { AssessmentEvidence } from "./AssessmentEvidence";
+import { Attachments } from "./Attachments";
 import { InterventionPlanCard, PlanReport } from "./InterventionPlan";
 import { IepWizard } from "./IepWizard";
 import { CompletedLessons } from "./CompletedLessons";
-import { ArView, Lab3D } from "./Lab";
+import { Lab3D } from "./Lab";
+import { LessonWorkshop, WorksheetReport } from "./LessonWorkshop";
 import { PdfStudentImport } from "./PdfStudentImport";
 import {
   ExplainCard,
@@ -339,10 +347,12 @@ function AddLessonDialog({
   subject,
   studentName,
   onAdd,
+  disabled = false,
 }: {
   subject: SubjectId;
   studentName: string;
   onAdd: (lesson: NewLesson) => void;
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
@@ -353,7 +363,7 @@ function AddLessonDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline">+ درس</Button>
+        <Button variant="outline" disabled={disabled}>+ درس</Button>
       </DialogTrigger>
       <DialogContent dir="rtl" className="max-h-[90vh] overflow-y-auto" data-takafu-lesson-form>
         <DialogHeader className="text-start sm:text-start">
@@ -538,6 +548,8 @@ function Workspace({
   const [aiStarter, setAiStarter] = useState<AiStarter | undefined>(undefined);
   const [notice, setNotice] = useState<string | null>(null);
   const [pdfSource, setPdfSource] = useState<File | null>(null);
+  const [audioBusy, setAudioBusy] = useState({ pre: false, post: false });
+  const recordingBusy = audioBusy.pre || audioBusy.post;
   // طلب تصدير: قائمة فارغة تعني تقرير الطالبة، وغيرها نماذج ملف الحالة، و plan خطة التدخل
   const [job, setJob] = useState<{
     formIds: string[];
@@ -546,6 +558,8 @@ function Workspace({
     planId?: string;
     performance?: EvidenceImages;
     sheet?: FollowSheet;
+    worksheet?: { lesson: Lesson; values: Record<string, string> };
+    learning?: boolean;
   } | null>(null);
 
   useEffect(() => {
@@ -615,6 +629,7 @@ function Workspace({
   };
 
   const openLesson = (id: string) => {
+    if (recordingBusy) { setNotice("أوقفي التسجيل وثبّتيه قبل تغيير الدرس."); return; }
     setNotice(null);
     update((s) => ({ ...s, activeLessonId: id }));
   };
@@ -626,6 +641,7 @@ function Workspace({
   };
 
   const archive = () => {
+    if (recordingBusy) { setNotice("أوقفي التسجيل وثبّتيه قبل الأرشفة."); return; }
     const result = archiveLesson(state, student, lesson, lessons, new Date().toISOString());
     if (!result.ok) {
       setNotice(
@@ -670,6 +686,7 @@ function Workspace({
         <Rail
           view={view}
           onView={(next) => {
+            if (recordingBusy) { setNotice("أوقفي التسجيل وثبّتيه قبل التنقل."); return; }
             setNotice(null);
             onView(next);
           }}
@@ -687,7 +704,7 @@ function Workspace({
                 size="sm"
                 variant={preview ? "default" : "outline"}
                 aria-pressed={preview}
-                onClick={() => setPreview((p) => !p)}
+                onClick={() => { if (recordingBusy) { setNotice("أوقفي التسجيل وثبّتيه قبل المعاينة."); return; } setPreview((p) => !p); }}
               >
                 👁️ معاينة
               </Button>
@@ -805,6 +822,7 @@ function Workspace({
                     id="student-select"
                     className={SELECT_CLASS}
                     value={student.id}
+                    disabled={recordingBusy}
                     onChange={(e) => {
                       setNotice(null);
                       update((s) => ({ ...s, activeStudentId: e.target.value }));
@@ -908,6 +926,7 @@ function Workspace({
           )}
 
           {!preview && view === "student-file" && (
+            <>
             <StudentFile
               student={student}
               schedule={<WeekSchedule state={state} update={update} onView={onView} studentId={student.id} />}
@@ -936,6 +955,8 @@ function Workspace({
                 })
               }
             />
+            <StudentLearningRecord key={student.id} state={state} student={student} update={update} onExport={mode => setJob({ formIds: [], mode, name: `تقارير-التقويم-${student.name}`, learning: true })} />
+            </>
           )}
 
           {!preview && (view === "cases" || view === "students" || view === "plans") && (
@@ -1092,6 +1113,7 @@ function Workspace({
                   ))}
                   {!preview && (
                     <AddLessonDialog
+                      disabled={recordingBusy}
                       subject={lesson.subject}
                       studentName={student.name}
                       onAdd={(input) => {
@@ -1168,6 +1190,12 @@ function Workspace({
                 <ExplainCard lesson={lesson} />
               </div>
               <LinksGrid lesson={lesson} />
+              <LessonWorkshop key={`${student.id}-${lesson.id}`} lesson={lesson} values={workshopValues(state, student.id, lesson.id)} disabled={record.archived || preview}
+                onChange={(field, value) => update(s => setWorkshopValue(s, student.id, lesson.id, field, value, new Date().toISOString()))}
+                onExport={mode => setJob({ formIds: [], mode, name: `ورقة-عمل-${lesson.title}`, worksheet: { lesson, values: workshopValues(state, student.id, lesson.id) } })}
+                files={!record.archived && !preview ? <Attachments label={`ورقة عمل ${lesson.title}`} items={attachmentsOf(state, student.id, `worksheet:${lesson.id}`)}
+                  onAdd={file => update(s => addAttachment(s, student.id, `worksheet:${lesson.id}`, file))}
+                  onRemove={id => update(s => removeAttachment(s, student.id, `worksheet:${lesson.id}`, id))} /> : null} />
               <StrategyBloom lesson={lesson} />
               <SpeechExamples
                 examples={examples}
@@ -1176,7 +1204,6 @@ function Workspace({
               />
               <div className="grid gap-4 lg:grid-cols-2">
                 <Lab3D lesson={lesson} />
-                <ArView key={lesson.id} lesson={lesson} />
               </div>
               <div className="grid gap-4 lg:grid-cols-2">
                 <QuizGame key={`quiz-${lesson.id}`} quiz={games.quiz} />
@@ -1187,6 +1214,14 @@ function Workspace({
               </div>
               <AgentCard lesson={lesson} record={record} />
               {!preview && <MeasureCards record={record} onChange={setRecord} />}
+              {!preview && <div className="grid gap-3 md:grid-cols-2">
+                {(["pre", "post"] as const).map(phase => <AssessmentEvidence key={`${student.id}-${lesson.id}-${phase}`} phase={phase}
+                  text={(phase === "pre" ? record.preWriting : record.postWriting) ?? ""} date={record.date} disabled={record.archived || audioBusy[phase === "pre" ? "post" : "pre"]}
+                  items={attachmentsOf(state, student.id, assessmentSlot(lesson.id, phase))}
+                  onWriting={value => setRecord(phase === "pre" ? { preWriting: value } : { postWriting: value })}
+                  onAttach={file => update(s => addAssessmentAudio(s, student.id, lesson.id, phase, file, record.date))}
+                  onBusy={busy => setAudioBusy(previous => ({ ...previous, [phase]: busy }))} />)}
+              </div>}
               <WritingNotes record={record} teacher={!preview} onChange={setRecord} />
               {!preview && (
                 <>
@@ -1216,7 +1251,11 @@ function Workspace({
           <Smartboard lesson={lesson} examples={examples} onClose={() => setBoard(false)} />
         )}
       </div>
-      {job?.sheet ? (
+      {job?.learning ? (
+        <div id="masarat-report" className="report print-only" dir="rtl"><h1>تقارير التقويم — {student.name}</h1><LearningSummary state={state} student={student} /></div>
+      ) : job?.worksheet ? (
+        <WorksheetReport student={student} lesson={job.worksheet.lesson} values={job.worksheet.values} />
+      ) : job?.sheet ? (
         <FollowSheetReport student={student} sessions={state.tools.records["sessions"] ?? []} sheet={job.sheet} caseFile={caseData} />
       ) : job?.performance ? (
         <PerformanceReport state={state} images={job.performance} />

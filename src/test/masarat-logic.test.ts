@@ -3,6 +3,14 @@ import { describe, expect, it } from "vitest";
 import { lessonsFor } from "@/lib/masarat/lessons";
 import { CASE_FORMS, IEP_PLANS, IEP_STEPS } from "@/lib/masarat/caseForms";
 import {
+  setWorkshopValue,
+  matchedSteps,
+  workshopValues,
+  assessmentSlot,
+  addAssessmentAudio,
+  assessmentSummary,
+  attendanceRows,
+  setAttendance,
   daySchedule,
   HOMEWORK_SLOT,
   tableKey,
@@ -740,5 +748,62 @@ describe("جدول الحصص بحسب اليوم والتاريخ", () => {
     expect(rows[1]).toMatchObject({ period: 7, scheduled: false, lesson: "فعل الأمر" });
     const empty = daySchedule(students, caseFiles, [], "2026-11-16", IEP_PLANS, "grid", 7);
     expect(empty).toEqual([expect.objectContaining({ period: 1, scheduled: true, lesson: "" })]);
+  });
+});
+
+describe("حفظ الورشة والتقويم والحضور المتكامل", () => {
+  it("يحسب المطابقة الصحيحة فقط ولا يحتسب الإجابة الفارغة أو المكررة", () => {
+    expect(matchedSteps(["ابدئي", "طبقي", "راجعي"], { "0": "1", "1": "1", "2": "" })).toBe(1);
+    expect(matchedSteps(["ابدئي", "طبقي"], { "0": "1", "1": "2" })).toBe(2);
+  });
+  it("يحفظ إجابات كل درس وطالبة دون استبدال الإجابات الأخرى أو حصصها", () => {
+    let state = defaultState();
+    state = { ...state, students: [...state.students, { id: "s2", name: "طالبة ثانية", grade: "أول متوسط" }] };
+    state = setWorkshopValue(state, "s-demo", "ar-1", "سؤال 1", "جواب أ", "t1");
+    state = setWorkshopValue(state, "s-demo", "ar-1", "سؤال 2", "جواب ب", "t2");
+    state = setWorkshopValue(state, "s2", "ar-1", "سؤال 1", "جواب خاص", "t3");
+    expect(workshopValues(state, "s-demo", "ar-1")).toMatchObject({ "سؤال 1": "جواب أ", "سؤال 2": "جواب ب" });
+    expect(workshopValues(state, "s2", "ar-1")["سؤال 1"]).toBe("جواب خاص");
+    expect(workshopValues(state, "s-demo", "ar-2")).toEqual({});
+    expect(state.archive).toEqual([]);
+    expect(state.tools.records["sessions"]).toBeUndefined();
+  });
+
+  it("لا يغير إجابات الدرس المؤرشف", () => {
+    let state = setWorkshopValue(defaultState(), "s-demo", "ar-1", "سؤال", "الإجابة الأصلية", "t1");
+    state = { ...state, records: { [recordKey("s-demo", "ar-1")]: { ...emptyRecord("2026-12-24"), archived: true } } };
+    expect(setWorkshopValue(state, "s-demo", "ar-1", "سؤال", "بديل", "t2")).toBe(state);
+  });
+
+  it("الصوت القبلي والبعدي لكل درس لهما موضعان مختلفان", () => {
+    expect(assessmentSlot("ar-1", "pre")).not.toBe(assessmentSlot("ar-1", "post"));
+    expect(assessmentSlot("ar-1", "pre")).not.toBe(assessmentSlot("ar-2", "pre"));
+  });
+
+  it("يثبت التسجيل دون درجة، ويبقي التسجيل السابق والقياسين منفصلين", () => {
+    const file = { id: "audio1", name: "pre.webm", size: 10, addedAt: "t1" };
+    let state = addAssessmentAudio(defaultState(), "s-demo", "ar-1", "pre", file, "2026-12-24");
+    state = addAssessmentAudio(state, "s-demo", "ar-1", "pre", { ...file, id: "audio2" }, "2026-12-24");
+    expect(state.attachments["s-demo"]?.[assessmentSlot("ar-1", "pre")]).toHaveLength(2);
+    expect(state.attachments["s-demo"]?.[assessmentSlot("ar-1", "post")]).toBeUndefined();
+    expect(state.records[recordKey("s-demo", "ar-1")]?.pre).toEqual({ oral: null, written: null });
+    expect(state.archive).toEqual([]);
+  });
+
+  it("التأخر يحفظ بنفس مفتاح الحصة ويصفى بالتاريخ دون احتسابه إنجازاً", () => {
+    let state = setAttendance(defaultState(), "s-demo", "2026-12-24", 1, "الرياضيات", "حضرت", "t1");
+    state = setAttendance(state, "s-demo", "2026-12-24", 1, "الرياضيات", "متأخرة", "t2");
+    state = setAttendance(state, "s-demo", "2026-12-23", 2, "الرياضيات", "غياب", "t3");
+    const rows = attendanceRows(state, "s-demo", "2026-12-24", "2026-12-24");
+    expect(rows).toHaveLength(1); expect(rows[0]?.values["status"]).toBe("متأخرة");
+    expect(state.tools.records["attendance"]).toHaveLength(2);
+    expect(attendanceRows(state, "other")).toEqual([]);
+    expect(state.archive).toEqual([]); expect(state.records).toEqual({});
+  });
+
+  it("الوصف مشتق من تقدم الطالبة عن نفسها ولا يدعي نتيجة للقياس الناقص", () => {
+    const record = emptyRecord("2026-12-24");
+    expect(assessmentSummary(record).strength).toBe("لم يكتمل القياس للحكم على التقدم.");
+    expect(assessmentSummary({ ...record, pre: { oral: 40, written: 60 }, post: { oral: 70, written: 90 } }).strength).toBe("تقدم بمقدار 30 درجة عن القياس القبلي.");
   });
 });
