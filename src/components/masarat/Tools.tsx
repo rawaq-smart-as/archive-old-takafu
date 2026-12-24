@@ -1,6 +1,6 @@
 import { Printer, Archive, ArchiveRestore, ArrowRight, Download, Eye, EyeOff, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { PointerEvent as ReactPointerEvent } from "react";
+import type { ReactNode, PointerEvent as ReactPointerEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1017,17 +1017,46 @@ function TeacherTable({ state }: { state: AppState }) {
   );
 }
 
+function WorkFileDetails({ item, onSave, children }: {
+  item: ChecklistItem;
+  onSave: (item: ChecklistItem) => void;
+  children: ReactNode;
+}) {
+  const [label, setLabel] = useState(item.label);
+  const [date, setDate] = useState(item.fileDate ?? "");
+  const [notes, setNotes] = useState(item.notes ?? "");
+  const [saved, setSaved] = useState(false);
+  return (
+    <Section icon="🗂️" title={`تفاصيل — ${item.label}`} sub defaultOpen={false}>
+      <div className="grid gap-2">
+        <Label htmlFor={`${item.id}-label`}>اسم ملف العمل</Label>
+        <Input id={`${item.id}-label`} value={label} onChange={(e) => { setLabel(e.target.value); setSaved(false); }} />
+        <Label htmlFor={`${item.id}-date`}>تاريخ ملف العمل</Label>
+        <Input id={`${item.id}-date`} type="date" value={date} onChange={(e) => { setDate(e.target.value); setSaved(false); }} />
+        <Label htmlFor={`${item.id}-notes`}>ملاحظات ملف العمل</Label>
+        <Textarea id={`${item.id}-notes`} value={notes} onChange={(e) => { setNotes(e.target.value); setSaved(false); }} />
+        <Button type="button" disabled={!label.trim()} onClick={() => {
+          onSave({ ...item, label: label.trim(), fileDate: date, notes }); setSaved(true);
+        }}>حفظ بيانات ملف العمل</Button>
+        {saved && <p role="status">حُفظت بيانات ملف العمل.</p>}
+        {children}
+      </div>
+    </Section>
+  );
+}
+
 function WorkFiles({ state, update }: { state: AppState; update: Update }) {
   const items: ChecklistItem[] =
     state.tools.checklist ??
     DEFAULT_WORK_FILES.map((label, i) => ({ id: `w${i}`, label, done: false }));
   const [label, setLabel] = useState("");
+  const [fileDate, setFileDate] = useState("");
   const setItems = (next: ChecklistItem[]) =>
     update((s) => ({ ...s, tools: { ...s.tools, checklist: next } }));
   const done = items.filter((item) => item.done).length;
   const add = () => {
     if (!label.trim()) return;
-    setItems([...items, { id: newId("w"), label: label.trim(), done: false }]);
+    setItems([...items, { id: newId("w"), label: label.trim(), done: false, ...(fileDate ? { fileDate } : {}) }]);
     setLabel("");
   };
   return (
@@ -1077,9 +1106,26 @@ function WorkFiles({ state, update }: { state: AppState; update: Update }) {
             >
               <Trash2 aria-hidden="true" />
             </Button>
+            <div className="col-span-full min-w-0 space-y-1">
+              <p className="text-sm text-muted-foreground">التاريخ: <bdi>{item.fileDate || "لم تختاري تاريخاً"}</bdi></p>
+              <WorkFileDetails item={item} onSave={(next) => update((s) => ({
+                ...s, tools: { ...s.tools, checklist: (s.tools.checklist ?? items).map((x) => x.id === next.id ? { ...x, label: next.label, fileDate: next.fileDate ?? "", notes: next.notes ?? "" } : x) },
+              }))}>
+                <Attachments label={`مرفقات ${item.label}`} images
+                  items={attachmentsOf(state, TEACHER_FILES_ID, `workfile-${item.id}`)}
+                  onAdd={(a) => update((s) => addAttachment(s, TEACHER_FILES_ID, `workfile-${item.id}`, a))}
+                  onRemove={(id) => update((s) => removeAttachment(s, TEACHER_FILES_ID, `workfile-${item.id}`, id))}
+                />
+              </WorkFileDetails>
+            </div>
           </li>
         ))}
       </ul>
+      <div className="mt-3 grid gap-1">
+        <Label htmlFor="workfile-new-date">تاريخ ملف العمل الجديد</Label>
+        <Input id="workfile-new-date" type="date" value={fileDate} onChange={(e) => setFileDate(e.target.value)} />
+        <p className="text-xs text-muted-foreground">التاريخ باختياركِ؛ لا يُضاف تاريخ اليوم تلقائياً.</p>
+      </div>
       <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
         <div className="grid gap-1">
           <Label htmlFor="workfile-new">إضافة ملف إلى القائمة</Label>

@@ -2,6 +2,10 @@ import { FileText, FileUp, ImageIcon, Trash2 } from "lucide-react";
 import { useId, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Section } from "./parts";
 import { deliverFile } from "@/lib/masarat/browser";
 import { deleteFile, loadFile, saveFile } from "@/lib/masarat/files";
 import { MAX_PDF_MB, evidenceProblem, pdfProblem } from "@/lib/masarat/logic";
@@ -9,6 +13,32 @@ import type { Attachment } from "@/lib/masarat/types";
 
 function sizeLabel(bytes: number): string {
   return bytes >= 1_048_576 ? `${(bytes / 1_048_576).toFixed(1)} م.ب` : `${Math.max(1, Math.round(bytes / 1024))} ك.ب`;
+}
+
+function AttachmentDetails({ item, onSave }: { item: Attachment; onSave: (item: Attachment) => void }) {
+  const id = useId();
+  const [title, setTitle] = useState(item.title ?? item.name);
+  const [date, setDate] = useState(item.fileDate ?? "");
+  const [notes, setNotes] = useState(item.notes ?? "");
+  const [saved, setSaved] = useState(false);
+  return (
+    <Section icon="📄" title={`تفاصيل الملف — ${item.title || item.name}`} sub defaultOpen={false}>
+      <div className="grid gap-2">
+        <Label htmlFor={`${id}-name`}>اسم العرض</Label>
+        <Input id={`${id}-name`} value={title} onChange={(e) => { setTitle(e.target.value); setSaved(false); }} />
+        <Label htmlFor={`${id}-date`}>تاريخ الملف</Label>
+        <Input id={`${id}-date`} type="date" value={date} onChange={(e) => { setDate(e.target.value); setSaved(false); }} />
+        <Label htmlFor={`${id}-notes`}>ملاحظات الملف</Label>
+        <Textarea id={`${id}-notes`} value={notes} onChange={(e) => { setNotes(e.target.value); setSaved(false); }} />
+        <p className="text-xs text-muted-foreground">الملف الأصلي: <bdi>{item.title || item.name}</bdi>. تعديل الاسم والتاريخ لا يغيّر محتوى الملف أو تاريخ إرفاقه.</p>
+        <Button type="button" onClick={() => {
+          onSave({ ...item, title: title.trim() || item.name, fileDate: date, notes });
+          setSaved(true);
+        }}>حفظ التعديل</Button>
+        {saved && <p role="status">حُفظت تفاصيل الملف.</p>}
+      </div>
+    </Section>
+  );
 }
 
 /** إرفاق ملفات PDF بنموذج أو بملف الخطط لطالبة واحدة؛ الملفات تبقى على هذا الجهاز. */
@@ -33,6 +63,7 @@ export function Attachments({
   const input = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [fileDate, setFileDate] = useState("");
 
   const add = async (files: File[]) => {
     setMessage(null);
@@ -58,7 +89,7 @@ export function Attachments({
           notes.push(`تعذّر حفظ «${file.name}» على هذا الجهاز. قد تكون مساحة التخزين ممتلئة أو محجوبة.`);
           continue;
         }
-        onAdd({ id, name: file.name, size: file.size, addedAt: new Date().toISOString() });
+        onAdd({ id, name: file.name, size: file.size, addedAt: new Date().toISOString(), ...(fileDate ? { fileDate } : {}) });
       }
       if (notes.length > 0) setMessage(notes.join(" "));
     } finally {
@@ -115,6 +146,11 @@ export function Attachments({
           {busy ? "جارٍ الحفظ…" : images ? "إرفاق صورة أو PDF" : "إرفاق PDF"}
         </Button>
       </div>
+      <div className="mt-2 grid gap-1">
+        <Label htmlFor={`${inputId}-date`}>تاريخ الملفات الجديدة — {label}</Label>
+        <Input id={`${inputId}-date`} type="date" value={fileDate} onChange={(e) => setFileDate(e.target.value)} disabled={busy} />
+        <p className="text-xs text-muted-foreground">اختاري التاريخ قبل الإرفاق؛ يمكن تركه فارغاً وتعديله من تفاصيل الملف لاحقاً.</p>
+      </div>
       {items.length > 0 && (
         <ul className="mt-2 space-y-1.5">
           {items.map((item) => (
@@ -133,7 +169,7 @@ export function Attachments({
                 aria-label={`فتح الملف ${item.name}`}
                 onClick={() => void open(item)}
               >
-                <bdi>{item.name}</bdi>
+                <bdi>{item.title || item.name}</bdi>
                 <bdi className="ms-2 text-sm font-normal text-muted-foreground">{sizeLabel(item.size)}</bdi>
               </button>
               <Button
@@ -144,6 +180,10 @@ export function Attachments({
               >
                 <Trash2 aria-hidden="true" />
               </Button>
+              <div className="col-span-full min-w-0 space-y-1">
+                <p className="text-sm text-muted-foreground">تاريخ الملف: <bdi>{item.fileDate || "لم تختاري تاريخاً"}</bdi></p>
+                <AttachmentDetails item={item} onSave={onAdd} />
+              </div>
             </li>
           ))}
         </ul>

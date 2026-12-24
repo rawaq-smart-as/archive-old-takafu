@@ -471,7 +471,7 @@ export function pdfProblem(file: { name: string; type: string; size: number }): 
 /** شاهد الأداء المرفوع: صورة أو PDF ضمن الحجم المسموح. */
 export function evidenceProblem(file: { name: string; type: string; size: number }): "type" | "size" | null {
   const image = /^image\/(png|jpe?g|webp)$/.test(file.type) || /\.(png|jpe?g|webp)$/i.test(file.name);
-  if (!image && pdfProblem({ ...file, size: 0 }) === "type") return "type";
+  if (!image && pdfProblem({ name: file.name, type: file.type, size: 0 }) === "type") return "type";
   if (file.size > MAX_PDF_MB * 1024 * 1024) return "size";
   return null;
 }
@@ -519,14 +519,17 @@ function setAttachments(state: AppState, studentId: string, slot: string, list: 
   };
 }
 
-/** يرفق الملف بموضع واحد في ملف طالبة واحدة. */
+/** يرفق الملف، أو يحفظ تعديل تفاصيل ملف موجود بالمعرّف نفسه دون تكراره. */
 export function addAttachment(
   state: AppState,
   studentId: string,
   slot: string,
   attachment: Attachment,
 ): AppState {
-  return setAttachments(state, studentId, slot, [...attachmentsOf(state, studentId, slot), attachment]);
+  const list = attachmentsOf(state, studentId, slot);
+  return setAttachments(state, studentId, slot, list.some((item) => item.id === attachment.id)
+    ? list.map((item) => item.id === attachment.id ? { ...item, ...attachment } : item)
+    : [...list, attachment]);
 }
 
 export function removeAttachment(

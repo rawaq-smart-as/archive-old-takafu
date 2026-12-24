@@ -135,6 +135,11 @@ export interface Attachment {
   name: string;
   size: number;
   addedAt: string;
+  /** اسم العرض فقط؛ اسم الملف الأصلي يبقى للمطابقة والتنزيل. */
+  title?: string;
+  /** تاريخ الملف الذي تختاره المعلمة، مستقل عن وقت الإرفاق. */
+  fileDate?: string;
+  notes?: string;
   /** متى قرأ الوكيل هذا الملف وأضاف خطته، حتى لا يُعرض للقراءة ثانية */
   readAt?: string;
 }
@@ -232,6 +237,8 @@ export interface ChecklistItem {
   id: string;
   label: string;
   done: boolean;
+  fileDate?: string;
+  notes?: string;
 }
 
 export interface Holiday {
