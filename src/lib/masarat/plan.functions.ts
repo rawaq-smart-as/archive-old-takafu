@@ -33,7 +33,12 @@ export const extractIndividualPlan = createServerFn({ method: "POST" })
 const chatInput = z.object({
   brief: z.string().max(14_000),
   turns: z
-    .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().trim().min(1).max(12_000) }))
+    .array(
+      z.object({
+        role: z.enum(["user", "assistant"]),
+        content: z.string().trim().min(1).max(12_000),
+      }),
+    )
     .min(1)
     .max(24),
 });

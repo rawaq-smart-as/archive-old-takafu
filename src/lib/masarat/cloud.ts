@@ -14,12 +14,22 @@ import { normalizeState } from "./store";
 import type { AppState, CloudApi, CloudCopy, RestoredCopy } from "./types";
 
 const BUCKET = "teacher-files";
+/** معرّف الملف يصنع اسمه في التخزين؛ نقبل الحروف والأرقام والشرطات فقط حتى لا يخرج المسار من مجلد المعلمة. */
+const SAFE_FILE_ID = /^[A-Za-z0-9_-]{1,100}$/;
+const DOWNLOAD_CONCURRENCY = 4;
+
+function storagePath(userId: string, fileId: string): string | null {
+  return SAFE_FILE_ID.test(fileId) ? `${userId}/${fileId}` : null;
+}
 
 function authMessage(message: string): string {
   if (/invalid login/i.test(message)) return "البريد أو كلمة المرور غير صحيحة.";
-  if (/not confirmed/i.test(message)) return "البريد لم يُؤكَّد بعد. افتحي رسالة التأكيد في بريدكِ ثم سجّلي الدخول.";
-  if (/already registered|already been registered/i.test(message)) return "لهذا البريد حساب سابق. اختاري «تسجيل الدخول».";
-  if (/password/i.test(message)) return "كلمة المرور ضعيفة أو قصيرة. اختاري كلمة أطول (8 أحرف على الأقل) وغير شائعة.";
+  if (/not confirmed/i.test(message))
+    return "البريد لم يُؤكَّد بعد. افتحي رسالة التأكيد في بريدكِ ثم سجّلي الدخول.";
+  if (/already registered|already been registered/i.test(message))
+    return "لهذا البريد حساب سابق. اختاري «تسجيل الدخول».";
+  if (/password/i.test(message))
+    return "كلمة المرور ضعيفة أو قصيرة. اختاري كلمة أطول (8 أحرف على الأقل) وغير شائعة.";
   if (/rate|too many/i.test(message)) return "محاولات كثيرة. انتظري قليلاً ثم أعيدي المحاولة.";
   return "تعذّر الدخول الآن. تأكدي من الإنترنت ثم أعيدي المحاولة.";
 }
@@ -27,7 +37,9 @@ function authMessage(message: string): string {
 async function cloudNames(userId: string): Promise<Set<string>> {
   const names = new Set<string>();
   for (let offset = 0; ; offset += 1000) {
-    const { data, error } = await supabase.storage.from(BUCKET).list(userId, { limit: 1000, offset });
+    const { data, error } = await supabase.storage
+      .from(BUCKET)
+      .list(userId, { limit: 1000, offset });
     if (error) throw error;
     for (const item of data) names.add(item.name);
     if (data.length < 1000) return names;
@@ -78,7 +90,9 @@ export function useCloud(): CloudApi {
         return { error: null, confirm: !data.session };
       },
       google: async () => {
-        const result = await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin });
+        const result = await lovable.auth.signInWithOAuth("google", {
+          redirect_uri: window.location.origin,
+        });
         return result.error ? "تعذّر الدخول بحساب Google. أعيدي المحاولة." : null;
       },
       signOut: async () => {
@@ -99,7 +113,8 @@ export function useCloud(): CloudApi {
           const userId = await currentUserId();
           if (!userId) return { error: "انتهت جلسة الدخول. سجّلي الدخول من جديد.", missing: 0 };
           const account = await supabase.auth.getUser();
-          if (account.data.user?.email !== email) return { error: "تغيّر الحساب؛ أُوقف الحفظ لحماية بياناتكِ.", missing: 0 };
+          if (account.data.user?.email !== email)
+            return { error: "تغيّر الحساب؛ أُوقف الحفظ لحماية بياناتكِ.", missing: 0 };
           const files = allAttachments(state);
           const existing = await cloudNames(userId);
           let missing = 0;
@@ -107,29 +122,48 @@ export function useCloud(): CloudApi {
           onProgress(0, files.length);
           for (const file of files) {
             if (!existing.has(file.id)) {
+              const path = storagePath(userId, file.id);
+              if (!path)
+                return {
+                  error: `تعذّر رفع «${file.name}»: معرّف الملف غير صالح. لم تُحفظ النسخة؛ أعيدي إرفاقه.`,
+                  missing,
+                };
               const blob = await loadFile(file.id).catch(() => null);
               if (!blob) missing += 1;
               else {
                 const { error } = await supabase.storage
                   .from(BUCKET)
-                  .upload(`${userId}/${file.id}`, blob, { contentType: blob.type || "application/pdf" });
-                if (error) return { error: `تعذّر رفع الملف «${file.name}». لم تُحفظ النسخة؛ أعيدي المحاولة.`, missing };
+                  .upload(path, blob, { contentType: blob.type || "application/pdf" });
+                if (error)
+                  return {
+                    error: `تعذّر رفع الملف «${file.name}». لم تُحفظ النسخة؛ أعيدي المحاولة.`,
+                    missing,
+                  };
               }
             }
             done += 1;
             onProgress(done, files.length);
           }
-          if (missing > 0) return { error: `لم تُحفظ نسخة ناقصة: ${missing} ملف غير موجود على هذا الجهاز. أعيدي إرفاقه أو استرجعي نسخة كاملة.`, missing };
-          if (await currentUserId() !== userId) return { error: "تغيّر الحساب؛ أُوقف الحفظ لحماية بياناتكِ.", missing };
+          if (missing > 0)
+            return {
+              error: `لم تُحفظ نسخة ناقصة: ${missing} ملف غير موجود على هذا الجهاز. أعيدي إرفاقه أو استرجعي نسخة كاملة.`,
+              missing,
+            };
+          if ((await currentUserId()) !== userId)
+            return { error: "تغيّر الحساب؛ أُوقف الحفظ لحماية بياناتكِ.", missing };
           const { error } = await supabase.from("teacher_backups").insert({
             state: JSON.parse(JSON.stringify(state)) as NonNullable<Json>,
             students: state.students.length,
             files: files.length - missing,
           });
-          if (error) return { error: "رُفعت الملفات لكن تعذّر حفظ بيانات المنصة. أعيدي المحاولة.", missing };
+          if (error)
+            return { error: "رُفعت الملفات لكن تعذّر حفظ بيانات المنصة. أعيدي المحاولة.", missing };
           return { error: null, missing };
         } catch {
-          return { error: "تعذّر الاتصال بالسحابة. تأكدي من الإنترنت ثم أعيدي المحاولة.", missing: 0 };
+          return {
+            error: "تعذّر الاتصال بالسحابة. تأكدي من الإنترنت ثم أعيدي المحاولة.",
+            missing: 0,
+          };
         }
       },
       restore: async (onProgress): Promise<RestoredCopy | { error: string }> => {
@@ -147,16 +181,28 @@ export function useCloud(): CloudApi {
           const state = normalizeState(data.state);
           if (!state) return { error: "النسخة المحفوظة غير صالحة؛ لم تتغير بياناتكِ." };
           const manifest = allAttachments(state);
-          const files: { id: string; blob: Blob }[] = [];
-          let missing = 0;
+          const results: ({ id: string; blob: Blob } | null)[] = Array.from(
+            { length: manifest.length },
+            () => null,
+          );
           onProgress(0, manifest.length);
-          for (const item of manifest) {
-            const file = await supabase.storage.from(BUCKET).download(`${userId}/${item.id}`);
-            if (file.error) missing += 1;
-            else files.push({ id: item.id, blob: file.data });
-            onProgress(files.length + missing, manifest.length);
+          for (let start = 0; start < manifest.length; start += DOWNLOAD_CONCURRENCY) {
+            const batch = manifest.slice(start, start + DOWNLOAD_CONCURRENCY);
+            await Promise.all(
+              batch.map(async (item, offset) => {
+                const path = storagePath(userId, item.id);
+                if (!path) return;
+                const file = await supabase.storage.from(BUCKET).download(path);
+                if (!file.error && file.data)
+                  results[start + offset] = { id: item.id, blob: file.data };
+              }),
+            );
+            onProgress(start + batch.length, manifest.length);
           }
-          return { state, files, missing };
+          const files = results.filter(
+            (entry): entry is { id: string; blob: Blob } => entry !== null,
+          );
+          return { state, files, missing: manifest.length - files.length };
         } catch {
           return { error: "تعذّر الاتصال بالسحابة. تأكدي من الإنترنت ثم أعيدي المحاولة." };
         }

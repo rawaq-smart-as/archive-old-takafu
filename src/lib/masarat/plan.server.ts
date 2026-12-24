@@ -1,6 +1,7 @@
-import { GatewayError, streamResponse } from "@lovable.dev/ai-gateway";
+import { streamResponse } from "@lovable.dev/ai-gateway";
 import { z } from "zod";
 
+import { MODEL_TIMEOUT_MS, gatewayFailure } from "./gateway.server";
 import { BASELINE } from "./logic";
 import { SUBJECTS } from "./types";
 import type { InterventionPlan, PlanInput, PlanResult, Score } from "./types";
@@ -38,7 +39,13 @@ const PLAN_JSON_SCHEMA = {
         type: "object",
         additionalProperties: false,
         required: ["title", "goal", "steps", "materials", "minutes"],
-        properties: { title: text, goal: text, steps: list, materials: text, minutes: { type: "number" } },
+        properties: {
+          title: text,
+          goal: text,
+          steps: list,
+          materials: text,
+          minutes: { type: "number" },
+        },
       },
     },
     followUp: text,
@@ -65,21 +72,6 @@ function scoreLine(label: string, score: Score): string {
   return `${label}: نطقاً ${show(score.oral)}، كتابةً ${show(score.written)}`;
 }
 
-function failure(error: unknown): string {
-  if (error instanceof GatewayError) {
-    console.error("intervention plan gateway error", error.toJSON());
-    if (error.code === "payment_required") {
-      return "انتهى رصيد الذكاء الاصطناعي لهذا المشروع. يلزم إضافة رصيد ثم إعادة المحاولة.";
-    }
-    if (error.code === "rate_limited") {
-      return "الخدمة مشغولة الآن. انتظري قليلاً ثم أعيدي المحاولة.";
-    }
-  } else {
-    console.error("intervention plan failed", error);
-  }
-  return "تعذّر إعداد الخطة الآن. بياناتك محفوظة، حاولي مرة أخرى بعد قليل.";
-}
-
 export async function buildInterventionPlan(input: PlanInput): Promise<PlanResult> {
   const prompt = [
     `الصف: ${input.grade}`,
@@ -92,20 +84,23 @@ export async function buildInterventionPlan(input: PlanInput): Promise<PlanResul
   ].join("\n");
 
   try {
-    const stream = await streamResponse({
-      model: "openai/gpt-6-astra",
-      instructions: INSTRUCTIONS,
-      input: prompt,
-      reasoning: { effort: "low" },
-      text: {
-        format: {
-          type: "json_schema",
-          name: "intervention_plan",
-          schema: PLAN_JSON_SCHEMA,
-          strict: true,
+    const stream = await streamResponse(
+      {
+        model: "openai/gpt-6-astra",
+        instructions: INSTRUCTIONS,
+        input: prompt,
+        reasoning: { effort: "low" },
+        text: {
+          format: {
+            type: "json_schema",
+            name: "intervention_plan",
+            schema: PLAN_JSON_SCHEMA,
+            strict: true,
+          },
         },
       },
-    });
+      { signal: AbortSignal.timeout(MODEL_TIMEOUT_MS) },
+    );
     let output = "";
     let refused = false;
     for await (const event of stream) {
@@ -113,12 +108,21 @@ export async function buildInterventionPlan(input: PlanInput): Promise<PlanResul
       else if (event.type === "response.refusal.done") refused = true;
     }
     if (refused) {
-      return { ok: false, error: "اعتذر النموذج عن إعداد الخطة لهذه المدخلات. راجعي الملاحظات ثم أعيدي المحاولة." };
+      return {
+        ok: false,
+        error: "اعتذر النموذج عن إعداد الخطة لهذه المدخلات. راجعي الملاحظات ثم أعيدي المحاولة.",
+      };
     }
     const plan: InterventionPlan = planSchema.parse(JSON.parse(output));
     if (plan.activities.length === 0) throw new Error("empty plan");
     return { ok: true, plan };
   } catch (error) {
-    return { ok: false, error: failure(error) };
+    return {
+      ok: false,
+      error: gatewayFailure("intervention plan", error, {
+        payment: "انتهى رصيد الذكاء الاصطناعي لهذا المشروع. يلزم إضافة رصيد ثم إعادة المحاولة.",
+        fallback: "تعذّر إعداد الخطة الآن. بياناتك محفوظة، حاولي مرة أخرى بعد قليل.",
+      }),
+    };
   }
 }
