@@ -95,7 +95,7 @@ export function AutoCloudSave({ state, update, cloud, onStorage, onReady }: {
   if (!email) return <p role="status" className="no-print border-b bg-muted px-4 py-2 text-sm">الدخول مطلوب لاستخدام المنصة وحفظ بياناتكِ.</p>;
   return (
     <div className="no-print flex flex-wrap items-center justify-between gap-2 border-b bg-muted px-4 py-2 text-sm md:ms-52">
-      <p role={phase === "error" ? "alert" : "status"}>{note}</p>
+      <p role={phase === "error" ? "alert" : "status"}>{phase === "ready" && saved.current !== cloudStateKey(state) ? "تغييرات جديدة لم تُحفظ بعد؛ انتظري تأكيد الحفظ قبل إغلاق الصفحة." : note}</p>
       {phase === "error" && <Button size="sm" variant="outline" onClick={() => setRetry((n) => n + 1)}>إعادة المحاولة</Button>}
       <Button size="sm" variant="outline" onClick={onStorage}>التخزين والسحابة</Button>
     </div>

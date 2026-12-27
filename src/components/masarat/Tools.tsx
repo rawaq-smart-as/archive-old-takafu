@@ -1,3 +1,4 @@
+import { CurriculumLibrary } from "./CurriculumLibrary";
 import { Printer, UserPlus, Archive, ArchiveRestore, ArrowRight, Download, Eye, EyeOff, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode, PointerEvent as ReactPointerEvent } from "react";
@@ -1655,6 +1656,7 @@ export function ToolView({
     return (
       <>
         {back}
+        {view === "distribution" && <CurriculumLibrary state={state} update={update} />}
         <RecordsTool key={`${tool.id}-${student.id}`} tool={tool} state={state} update={update} student={student} onView={onView} />
       </>
     );

@@ -14,6 +14,51 @@ export type Database = {
   }
   public: {
     Tables: {
+      curriculum_distributions: {
+        Row: {
+          created_at: string
+          data: NonNullable<Json>
+          id: string
+          local_id: string
+          student_ref: string | null
+          teacher_id: string
+          tenant_id: string | null
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          data?: NonNullable<Json>
+          id?: string
+          local_id: string
+          student_ref?: string | null
+          teacher_id?: string
+          tenant_id?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          data?: NonNullable<Json>
+          id?: string
+          local_id?: string
+          student_ref?: string | null
+          teacher_id?: string
+          tenant_id?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "curriculum_distributions_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       evidence: {
         Row: {
           created_at: string
@@ -209,6 +254,51 @@ export type Database = {
           },
         ]
       }
+      plan_templates: {
+        Row: {
+          created_at: string
+          data: NonNullable<Json>
+          id: string
+          local_id: string
+          student_ref: string | null
+          teacher_id: string
+          tenant_id: string | null
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          data?: NonNullable<Json>
+          id?: string
+          local_id: string
+          student_ref?: string | null
+          teacher_id?: string
+          tenant_id?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          data?: NonNullable<Json>
+          id?: string
+          local_id?: string
+          student_ref?: string | null
+          teacher_id?: string
+          tenant_id?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_templates_tenant_fk"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       reports: {
         Row: {
           created_at: string
@@ -247,6 +337,51 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "reports_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      student_plans: {
+        Row: {
+          created_at: string
+          data: NonNullable<Json>
+          id: string
+          local_id: string
+          student_ref: string | null
+          teacher_id: string
+          tenant_id: string | null
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          data?: NonNullable<Json>
+          id?: string
+          local_id: string
+          student_ref?: string | null
+          teacher_id?: string
+          tenant_id?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          data?: NonNullable<Json>
+          id?: string
+          local_id?: string
+          student_ref?: string | null
+          teacher_id?: string
+          tenant_id?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "student_plans_tenant_fk"
             columns: ["tenant_id"]
             isOneToOne: false
             referencedRelation: "tenants"

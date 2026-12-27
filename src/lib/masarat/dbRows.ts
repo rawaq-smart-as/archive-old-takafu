@@ -8,8 +8,8 @@ export interface DbRow {
   data: unknown;
 }
 
-export type DbTable = "lessons" | "lesson_plans" | "reports" | "evidence";
-export const DB_TABLES: DbTable[] = ["lessons", "lesson_plans", "reports", "evidence"];
+export type DbTable = "lessons" | "lesson_plans" | "reports" | "evidence" | "curriculum_distributions" | "plan_templates" | "student_plans";
+export const DB_TABLES: DbTable[] = ["lessons", "lesson_plans", "reports", "evidence", "curriculum_distributions", "plan_templates", "student_plans"];
 
 export function mirrorRows(state: AppState): Record<DbTable, DbRow[]> {
   const lessons = state.customLessons.map((lesson) => ({
@@ -38,7 +38,17 @@ export function mirrorRows(state: AppState): Record<DbTable, DbRow[]> {
       }
     }
   }
-  return { lessons, lesson_plans, reports, evidence };
+  const libraryRows = (tools: string[]) => tools.flatMap((tool) => (state.tools.records[tool] ?? []).map((record) => ({local_id: record.id, student_ref: record.studentId, title: record.values["title"] ?? "", data: { ...record, tool }})));
+  const curriculum_distributions = libraryRows(["library-distributions", "distribution"]);
+  const plan_templates = libraryRows(["library-templates", "library-archive"]);
+  const student_plans = [
+    ...libraryRows(["library-versions"]),
+    ...Object.entries(state.caseFiles).flatMap(([studentId, forms]) => ["iep", "iep-math", "weeks"].flatMap((form) => {
+      const values = forms[form];
+      return values && Object.keys(values).length ? [{local_id: `${studentId}-${form}`, student_ref: studentId, title: form, data: {form, values}}] : [];
+    })),
+  ];
+  return { lessons, lesson_plans, reports, evidence, curriculum_distributions, plan_templates, student_plans };
 }
 
 /** السطور التي تغيّرت منذ آخر إرسال فقط؛ sent يحفظ آخر نسخة أُرسلت لكل سطر. */

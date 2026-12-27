@@ -1,3 +1,4 @@
+import { CurriculumLibrary, LibraryChooser } from "./CurriculumLibrary";
 import { ClipboardPlus, FolderInput } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
@@ -638,12 +639,19 @@ function Workspace({
   const lessons = student ? lessonsFor(state.customLessons, student.id) : [];
   const lesson = lessons.find((l) => l.id === state.activeLessonId) ?? lessons[0];
 
+  if (!student && view === "distribution") {
+    return <main className="mx-auto min-h-screen w-full max-w-6xl space-y-4 px-4 py-10" dir="rtl">
+      <Button variant="outline" onClick={() => onView("home")}>العودة لإضافة طالبة</Button>
+      <CurriculumLibrary state={state} update={update} />
+    </main>;
+  }
   if (!student) {
     return (
       <main className="flex min-h-screen items-center justify-center px-4 py-10">
         <div className="w-full max-w-md rounded-3xl border bg-card p-6 text-center shadow-soft">
           <h1 className="font-display text-2xl font-extrabold">ابدئي بإضافة طالبة</h1>
           <p className="mt-2 text-muted-foreground">سيُنشأ لها ملف مستقل في حسابكِ، ثم تُحفظ خططها وحصصها تلقائياً.</p>
+          <Button variant="outline" className="mt-4" onClick={() => onView("distribution")}>إعداد مكتبة التوزيع أولاً</Button>
           <div className="mt-5 flex justify-center">
             <AddStudentDialog
               existing={[]}
@@ -1028,6 +1036,8 @@ function Workspace({
             <StudentLearningRecord key={student.id} state={state} student={student} update={update} onExport={mode => setJob({ formIds: [], mode, name: `تقارير-التقويم-${student.name}`, learning: true })} />
             </>
           )}
+
+          {!preview && (view === "plans" || view === "student-file") && <LibraryChooser key={student.id} state={state} update={update} student={student} onOpen={(form) => { setCaseForm(form); onView("cases"); }} />}
 
           {!preview && (view === "cases" || view === "students" || view === "plans") && (
             <StudentPlans

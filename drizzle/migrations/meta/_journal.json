@@ -36,6 +36,20 @@
       "when": 1798361318900,
       "tag": "0004_lessons_plans_reports_evidence",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798376532436,
+      "tag": "0005_private_curriculum_library",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798376970747,
+      "tag": "0006_library_explicit_immutable_grants",
+      "breakpoints": true
     }
   ]
 }

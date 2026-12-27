@@ -25,6 +25,9 @@ export function useDbMirror(): (state: AppState) => void {
     lesson_plans: new Map(),
     reports: new Map(),
     evidence: new Map(),
+    curriculum_distributions: new Map(),
+    plan_templates: new Map(),
+    student_plans: new Map(),
   });
 
   const flush = useCallback(async () => {
@@ -48,15 +51,17 @@ export function useDbMirror(): (state: AppState) => void {
         const pending = changedRows(rows[table], sent.current[table]);
         for (let start = 0; start < pending.length; start += CHUNK) {
           const batch = pending.slice(start, start + CHUNK);
-          const { error } = await supabase.from(table).upsert(
-            batch.map((row) => ({
-              local_id: row.local_id,
+          const payload = await Promise.all(batch.map(async (row) => {
+            // Content-addressed immutable plan snapshots: no UPDATE of a previous version.
+            const digest = table === "student_plans" ? Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(row.data))))).map((b) => b.toString(16).padStart(2,"0")).join("") : "";
+            return {
+              local_id: digest ? `${row.local_id}-${digest}` : row.local_id,
               student_ref: row.student_ref,
               title: row.title,
               data: JSON.parse(JSON.stringify(row.data)) as NonNullable<Json>,
-            })),
-            { onConflict: "teacher_id,local_id" },
-          );
+            };
+          }));
+          const { error } = await supabase.from(table).upsert(payload, { onConflict: "teacher_id,local_id", ignoreDuplicates: table === "student_plans" });
           if (error) {
             console.error(`تعذّر الحفظ في ${table}: ${error.message}`);
             break;

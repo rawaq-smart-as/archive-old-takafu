@@ -1,3 +1,5 @@
+import { LIBRARY_ARCHIVE, LIBRARY_DISTRIBUTIONS, LIBRARY_TEMPLATES, LIBRARY_VERSIONS, libraryBundleSchema, libraryPlanSchema } from "./curriculumLibrary";
+import type { LibraryPlan } from "./curriculumLibrary";
 import { CASE_FORMS, IEP_PLANS, isIepForm } from "./caseForms";
 import type { CaseField, CaseForm } from "./caseForms";
 import { WAITLIST_ACTIVE } from "./tools";
@@ -1874,4 +1876,90 @@ export function strategicSheet(records: ToolRecord[], studentId: string): Strate
       };
     })
     .sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
+}
+
+/** مكتبة التوزيع: كل قالب مستقل؛ إضافة الطالبة تملأ الخانات الفارغة ولا تمحو شيئاً. */
+export function libraryPlan(record: ToolRecord): LibraryPlan | null {
+  try { return libraryPlanSchema.parse(JSON.parse(record.values["plan"] ?? "")); } catch { return null; }
+}
+
+export function matchingLibrary(records: ToolRecord[], student: Student, subject: string, term: string): ToolRecord[] {
+  return records.filter((record) => {
+    const plan = libraryPlan(record);
+    return plan && plan.grade === student.grade && plan.track === student.track && plan.subject === subject && plan.term === term;
+  });
+}
+
+export function saveLibraryPlan(state: AppState, tool: string, id: string, plan: LibraryPlan, now: string): AppState {
+  const checked = libraryPlanSchema.parse(plan);
+  return saveToolRecord(state, tool, { id, studentId: null, values: { title: checked.title, plan: JSON.stringify(checked) } }, true, now);
+}
+
+export function exportLibrary(state: AppState) {
+  const entries = (tool: string) => (state.tools.records[tool] ?? []).flatMap((record) => {
+    const plan = libraryPlan(record);
+    return plan ? [{ id: record.id, plan }] : [];
+  });
+  return { format: "takafu-library-v1" as const, distributions: entries(LIBRARY_DISTRIBUTIONS), templates: entries(LIBRARY_TEMPLATES) };
+}
+
+export function importLibrary(state: AppState, input: unknown, now: string, id: () => string): AppState {
+  const bundle = libraryBundleSchema.parse(input);
+  let next = state;
+  for (const [tool, entries] of [[LIBRARY_DISTRIBUTIONS, bundle.distributions], [LIBRARY_TEMPLATES, bundle.templates]] as const) {
+    for (const entry of entries) {
+      const existing = next.tools.records[tool] ?? [];
+      if (existing.some((r) => JSON.stringify(libraryPlan(r)) === JSON.stringify(entry.plan))) continue;
+      next = saveLibraryPlan(next, tool, existing.some((r) => r.id === entry.id) ? id() : entry.id, entry.plan, now);
+    }
+  }
+  return next;
+}
+
+export function archiveLibrary(state: AppState, now: string, id: string): AppState {
+  return saveToolRecord(state, LIBRARY_ARCHIVE, { id, studentId: null, values: { title: "أرشيف مكتبة الخطط", bundle: JSON.stringify(exportLibrary(state)) } }, true, now);
+}
+
+export function applyLibraryPlan(state: AppState, student: Student, record: ToolRecord, now: string, id: () => string): { state: AppState; error: string | null; warning: string } {
+  const plan = libraryPlan(record);
+  const fail = (error: string) => ({ state, error, warning: "" });
+  if (!plan || plan.grade !== student.grade || plan.track !== student.track) return fail("الخطة لا تطابق صف الطالبة وحالتها. لم يتغير ملفها.");
+  const form = plan.subject === "math" ? "iep-math" : "iep";
+  const file = state.caseFiles[student.id] ?? {};
+  const current = file[form] ?? {};
+  const weeks = file["weeks"] ?? {};
+  const hasRow = (values: Record<string,string>, field: string, row: number, columns: number) =>
+    Array.from({length: columns}, (_, c) => (values[tableKey(field,row,c)] ?? "").trim()).some(Boolean);
+  const fresh = plan.rows.filter((row) => !Array.from({length:12}, (_,i) => current[tableKey("goals",i,1)]).includes(row.goal));
+  const goalSlots = Array.from({length:12}, (_,i) => i).filter((i) => !hasRow(current,"goals",i,4));
+  const weekRows = plan.rows.filter((row) => !Array.from({length:20}, (_,i) => weeks[tableKey("weeks",i,1)]).includes(`${SUBJECTS[plan.subject].name} — ${row.goal} (${row.lessons} حصص)`));
+  const weekSlots = Array.from({length:20}, (_,i) => i).filter((i) => !hasRow(weeks,"weeks",i,2));
+  if (fresh.length > goalSlots.length || weekRows.length > weekSlots.length) return fail("لا توجد خانات فارغة كافية للأهداف أو الأسابيع. بقيت الخطة والقالب كما هما؛ راجعي الملف قبل الإضافة.");
+  let next = saveToolRecord(state, LIBRARY_VERSIONS, { id: id(), studentId: student.id, values: { title: `قبل إضافة ${plan.title}`, form, snapshot: JSON.stringify(file) } }, true, now);
+  const goals: Record<string,string> = { subject: SUBJECTS[plan.subject].name, term: plan.term, type: TRACKS[plan.track].caseType };
+  fresh.forEach((row,i) => { const slot = goalSlots[i]; if (slot !== undefined) { goals[tableKey("goals",slot,0)] = row.skill; goals[tableKey("goals",slot,1)] = row.goal; } });
+  const weekValues: Record<string,string> = { term: plan.term };
+  weekRows.forEach((row,i) => { const slot = weekSlots[i]; if (slot !== undefined) { weekValues[tableKey("weeks",slot,0)] = `الأسبوع ${row.week}`; weekValues[tableKey("weeks",slot,1)] = `${SUBJECTS[plan.subject].name} — ${row.goal} (${row.lessons} حصص)`; } });
+  const days = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس"];
+  let conflicts = 0;
+  for (const row of plan.rows) {
+    const day = days.indexOf(row.day);
+    if (day >= 0 && row.period > 0) {
+      const key = tableKey("grid",day,row.period-1);
+      const other = file[form === "iep" ? "iep-math" : "iep"] ?? {};
+      if (current[key]?.trim() || goals[key]?.trim() || other[key]?.trim()) conflicts++;
+      else goals[key] = row.skill;
+    }
+    if (!(next.tools.records["curriculum"] ?? []).some((r) => r.values["skill"] === row.skill && r.values["grade"] === plan.grade && r.values["subject"] === SUBJECTS[plan.subject].name)) {
+      next = saveToolRecord(next,"curriculum",{id:id(),studentId:null,values:{skill:row.skill,grade:plan.grade,subject:SUBJECTS[plan.subject].name,track:plan.track}},true,now);
+    }
+  }
+  next = fillCaseValues(next,student.id,form,goals);
+  next = fillCaseValues(next,student.id,"weeks",weekValues);
+  const attachments = state.attachments["teacher"]?.[record.id] ?? [];
+  for (const attachment of attachments) {
+    if (!(next.attachments[student.id]?.[form] ?? []).some((a) => a.id === attachment.id)) next = addAttachment(next,student.id,form,attachment);
+  }
+  next = saveToolRecord(next,LIBRARY_VERSIONS,{id:id(),studentId:student.id,values:{title:plan.title,form,sourceId:record.id,snapshot:JSON.stringify(next.caseFiles[student.id] ?? {})}},true,now);
+  return { state: next, error: null, warning: conflicts ? `أُضيفت الخطة دون تغيير الحصص المشغولة (${conflicts}). حدّدي الحصص الناقصة في جدول الخطة.` : "أُضيفت المهارات والأهداف والأسابيع والحصص المحددة، وبقي القالب الأصلي وبيانات الطالبة السابقة كما هي." };
 }

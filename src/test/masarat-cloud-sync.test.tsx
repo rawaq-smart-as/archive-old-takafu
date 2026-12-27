@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AutoCloudSave } from "@/components/masarat/AutoCloudSave";
 import { cloudStateKey, cloudSyncDecision, setAttendance } from "@/lib/masarat/logic";
@@ -54,6 +54,17 @@ describe("private automatic persistence", () => {
     await act(async () => { release?.({ error: null, missing: 0 }); });
     await waitFor(() => expect(cloud.save).toHaveBeenCalledTimes(2), { timeout: 3000 });
     expect(vi.mocked(cloud.save).mock.calls[1]?.[0].caseFiles["s-test"]?.["iep"]?.["longGoal"]).toBe("هدف أحدث");
+  });
+  it("does not show the previous success while a newer library change is pending", async () => {
+    const cloud = api(null);
+    render(<Harness initial={defaultState()} cloud={cloud} />);
+    await screen.findByText("الحفظ التلقائي جاهز؛ ستُحفظ بياناتكِ في حسابكِ.");
+    act(() => change(() => teacherState()));
+    expect(screen.getByText("تغييرات جديدة لم تُحفظ بعد؛ انتظري تأكيد الحفظ قبل إغلاق الصفحة.")).toBeInTheDocument();
+    await screen.findByText("حُفظت الخطط والحصص والتقدم والملفات تلقائياً في حسابكِ.", {}, {timeout:3000});
+    act(() => change((state) => ({...state, caseFiles:{"s-test":{iep:{longGoal:"هدف آخر"}}}})));
+    expect(screen.queryByText("حُفظت الخطط والحصص والتقدم والملفات تلقائياً في حسابكِ.")).not.toBeInTheDocument();
+    expect(screen.getByText("تغييرات جديدة لم تُحفظ بعد؛ انتظري تأكيد الحفظ قبل إغلاق الصفحة.")).toBeInTheDocument();
   });
   it("keeps the current state and blocks saving when the account read fails", async () => {
     const cloud = api(null); vi.mocked(cloud.load).mockRejectedValue(new Error("offline"));
