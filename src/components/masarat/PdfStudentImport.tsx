@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { saveFile } from "@/lib/masarat/files";
+import { saveFile, privateFileUrl } from "@/lib/masarat/files";
 import {
   iepPlanOfSubject,
   MAX_PDF_MB,
@@ -49,6 +49,7 @@ export function PdfStudentImport({
   onSave: (run: (state: AppState) => AppState, message: string) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const extracted=useRef("");
   const [file, setFile] = useState<File | null>(null);
   const [step, setStep] = useState<Step>("pdf");
   const [text, setText] = useState("");
@@ -100,6 +101,7 @@ export function PdfStudentImport({
     const problem = pdfProblem(source);
     setFile(source);
     setSuggestion(null);
+    extracted.current="";
     setText("");
     setName("");
     setStep("name");
@@ -122,6 +124,7 @@ export function PdfStudentImport({
       return;
     }
     const guess = guessStudentIdentity(plan);
+    extracted.current=plan;
     setText(plan);
     setName(guess.name);
     if (guess.grade) setGrade(guess.grade);
@@ -157,7 +160,7 @@ export function PdfStudentImport({
       await saveFile(id, file);
       attachments.push({
         slot: planId,
-        attachment: { id, name: file.name, size: file.size, addedAt: new Date().toISOString() },
+        attachment: { id, name: file.name, size: file.size, addedAt: new Date().toISOString(),file_url:await privateFileUrl(id),extracted_text:extracted.current,structured_content:values,parse_status:Object.keys(values).length ? "parsed" : "needs_manual",...(Object.keys(values).length ? {readAt:new Date().toISOString()} : {}) },
       });
     } catch (cause) {
       // تعذّر حفظ نسخة PDF لا يمنع إنشاء ملف الطالبة وتعبئة خطتها.
@@ -266,6 +269,7 @@ export function PdfStudentImport({
             <Button variant="outline" disabled={saving} onClick={close}>
               إلغاء
             </Button>
+            {step === "name" && <Button disabled={saving || !name.trim()} onClick={()=>void save({},name,file,grade)}>حفظ الملف والتعديل يدوياً</Button>}
             {step === "name" && text && (
               <Button disabled={!name.trim()} onClick={() => void organise(text, name.trim())}>
                 <Sparkles aria-hidden="true" />

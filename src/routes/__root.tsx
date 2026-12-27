@@ -82,10 +82,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "منصة تكافؤ — برنامج يسير: تجسير المهارات" },
+      { title: "منصة تكافؤ الفرص – يسير" },
       { name: "description", content: "منصة متوسطة فاطمة بنت الخطاب لمتابعة تقدم كل طالبة في دروس الجسر بلغتي الخالدة والرياضيات." },
       { name: "author", content: "Lovable" },
-      { property: "og:title", content: "منصة تكافؤ — برنامج يسير: تجسير المهارات" },
+      { property: "og:title", content: "منصة تكافؤ الفرص – يسير" },
       { property: "og:description", content: "منصة متوسطة فاطمة بنت الخطاب لمتابعة تقدم كل طالبة في دروس الجسر بلغتي الخالدة والرياضيات." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

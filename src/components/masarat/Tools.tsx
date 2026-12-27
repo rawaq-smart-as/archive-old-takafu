@@ -91,7 +91,7 @@ export function Rail({ view, onView }: { view: SectionId; onView: (view: Section
       aria-label="أقسام المنصة"
       className="no-print z-40 flex gap-1 overflow-x-auto border-b bg-card p-1.5 md:fixed md:inset-y-0 md:start-0 md:w-52 md:flex-col md:overflow-x-hidden md:overflow-y-auto md:border-b-0 md:border-e md:p-3"
     >
-      <p className="hidden px-2 pb-2 text-lg font-extrabold text-primary md:block">منصة تكافؤ</p>
+      <p className="hidden px-2 pb-2 text-lg font-extrabold text-primary md:block">منصة تكافؤ الفرص – يسير</p>
       {SECTIONS.filter((section) => !section.hub).map((section) => {
         const active = section.id === view || (inHub && section.id === "workfiles");
         return (
@@ -1631,9 +1631,11 @@ export function ToolView({
   onOpenForm,
   onPrintPerformance,
   aiStarter,
+  iepReader,
 }: {
   /** طلب جاهز من أيقونات الدرس يفتح المساعدة عليه */
   aiStarter?: AiStarter | undefined;
+  iepReader?: import("@/lib/masarat/types").IepReader | undefined;
   view: SectionId;
   state: AppState;
   update: Update;
@@ -1656,7 +1658,7 @@ export function ToolView({
     return (
       <>
         {back}
-        {view === "distribution" && <CurriculumLibrary state={state} update={update} />}
+        {view === "distribution" && <CurriculumLibrary state={state} update={update} reader={iepReader} />}
         <RecordsTool key={`${tool.id}-${student.id}`} tool={tool} state={state} update={update} student={student} onView={onView} />
       </>
     );

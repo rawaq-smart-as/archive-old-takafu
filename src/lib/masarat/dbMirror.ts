@@ -53,15 +53,18 @@ export function useDbMirror(): (state: AppState) => void {
           const batch = pending.slice(start, start + CHUNK);
           const payload = await Promise.all(batch.map(async (row) => {
             // Content-addressed immutable plan snapshots: no UPDATE of a previous version.
-            const digest = table === "student_plans" ? Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(row.data))))).map((b) => b.toString(16).padStart(2,"0")).join("") : "";
+            const digest = table === "student_plans" ? Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify({data:row.data,saved:row.saved}))))).map((b) => b.toString(16).padStart(2,"0")).join("") : "";
             return {
+              ...(row.saved ? {...row.saved,structured_content:JSON.parse(JSON.stringify(row.saved.structured_content)) as Json} : {}),
               local_id: digest ? `${row.local_id}-${digest}` : row.local_id,
               student_ref: row.student_ref,
               title: row.title,
               data: JSON.parse(JSON.stringify(row.data)) as NonNullable<Json>,
             };
           }));
-          const { error } = await supabase.from(table).upsert(payload, { onConflict: "teacher_id,local_id", ignoreDuplicates: table === "student_plans" });
+          const { error } = table === "evidence" || table === "curriculum_distributions" || table === "plan_templates" || table === "student_plans"
+            ? await supabase.from(table).upsert(payload, {onConflict:"teacher_id,local_id",ignoreDuplicates:table === "student_plans"})
+            : await supabase.from(table).upsert(payload.map(({local_id,student_ref,title,data})=>({local_id,student_ref,title,data})), {onConflict:"teacher_id,local_id"});
           if (error) {
             console.error(`تعذّر الحفظ في ${table}: ${error.message}`);
             break;

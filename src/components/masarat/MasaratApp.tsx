@@ -1,4 +1,4 @@
-import { CurriculumLibrary, LibraryChooser } from "./CurriculumLibrary";
+import { CurriculumLibrary, LibraryChooser, LibraryReport } from "./CurriculumLibrary";
 import { ClipboardPlus, FolderInput } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
@@ -26,6 +26,7 @@ import {
   planApproval,
   setToolValue,
   addAttachment,
+  saveAttachmentResult,
   addPlanEntry,
   applyStudentFile,
   studentPath,
@@ -106,6 +107,7 @@ import { Smartboard } from "./Smartboard";
 import { HomeCards,
   TodayTasks,
   WeekSchedule, PerformanceReport, PlanApprovalCard, Rail, ToolView } from "./Tools";
+import type { LibraryPlan } from "@/lib/masarat/curriculumLibrary";
 import type { EvidenceImages } from "./Tools";
 
 const SELECT_CLASS =
@@ -591,6 +593,7 @@ function Workspace({
     sheet?: FollowSheet;
     worksheet?: { lesson: Lesson; values: Record<string, string> };
     learning?: boolean;
+    library?: LibraryPlan;
   } | null>(null);
 
   useEffect(() => {
@@ -642,7 +645,7 @@ function Workspace({
   if (!student && view === "distribution") {
     return <main className="mx-auto min-h-screen w-full max-w-6xl space-y-4 px-4 py-10" dir="rtl">
       <Button variant="outline" onClick={() => onView("home")}>العودة لإضافة طالبة</Button>
-      <CurriculumLibrary state={state} update={update} />
+      <CurriculumLibrary state={state} update={update} reader={iepReader} />
     </main>;
   }
   if (!student) {
@@ -751,7 +754,7 @@ function Workspace({
           <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-6">
             <div className="flex min-w-0 items-center gap-2">
               <Logo />
-              <span className="truncate font-display text-lg font-extrabold">منصة تكافؤ</span>
+              <span className="truncate font-display text-lg font-extrabold">منصة تكافؤ الفرص – يسير</span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               <Button
@@ -828,7 +831,7 @@ function Workspace({
             <section className="bg-hero rounded-3xl p-5 text-primary-foreground shadow-soft sm:p-8">
               <p className="text-sm font-medium opacity-90">متوسطة فاطمة بنت الخطاب</p>
               <h1 className="mt-1 text-3xl font-extrabold leading-snug sm:text-4xl">
-                منصة تكافؤ — برنامج يسير: تجسير المهارات
+                منصة تكافؤ الفرص – يسير
               </h1>
               <p className="mt-2 max-w-2xl leading-relaxed opacity-95">
                 دروس جسر تسدّ فجوات المهارات في لغتي الخالدة والرياضيات؛ لكل طالبة مسارها وسجلها
@@ -985,6 +988,7 @@ function Workspace({
 
           {!preview && (
             <ToolView
+              iepReader={iepReader}
               view={view}
               state={state}
               update={update}
@@ -1037,7 +1041,7 @@ function Workspace({
             </>
           )}
 
-          {!preview && (view === "plans" || view === "student-file") && <LibraryChooser key={student.id} state={state} update={update} student={student} onOpen={(form) => { setCaseForm(form); onView("cases"); }} />}
+          {!preview && (view === "plans" || view === "student-file") && <LibraryChooser key={student.id} state={state} update={update} student={student} onPrint={(plan)=>setJob({formIds:[],mode:"pdf",name:`خطة-${plan.subject}-${plan.term}`,library:plan})} onOpen={(form) => { setCaseForm(form); onView("cases"); }} />}
 
           {!preview && (view === "cases" || view === "students" || view === "plans") && (
             <StudentPlans
@@ -1084,6 +1088,7 @@ function Workspace({
               onAttach={(formId, a) => update((s) => addAttachment(s, student.id, formId, a))}
               onDetach={(formId, id) => update((s) => removeAttachment(s, student.id, formId, id))}
               iepReader={iepReader}
+              onPersistFile={(formId,a)=>update((s)=>saveAttachmentResult(s,student.id,formId,a))}
               onReadFile={(id) => update((s) => markAttachmentRead(s, student.id, id, new Date().toISOString()))}
               onApplyIep={(formId, values, mode) =>
                 update((s) => (mode === "fill" ? fillCaseValues : mergeCaseValues)(s, student.id, formId, values))
@@ -1107,6 +1112,7 @@ function Workspace({
               files={state.attachments[student.id] ?? {}}
               approval={planApproval(state, student.id).status}
               iepReader={iepReader}
+              onPersistFile={(formId,a)=>update((s)=>saveAttachmentResult(s,student.id,formId,a))}
               onChange={(k, value) => update((s) => setCaseValue(s, student.id, iepPlan, k, value))}
               onReadFile={(id) => update((s) => markAttachmentRead(s, student.id, id, new Date().toISOString()))}
               onApplyIep={(formId, values, mode) =>
@@ -1341,7 +1347,9 @@ function Workspace({
           <Smartboard lesson={lesson} examples={examples} onClose={() => setBoard(false)} />
         )}
       </div>
-      {job?.learning ? (
+      {job?.library ? (
+        <LibraryReport plan={job.library} name={student.name}/>
+      ) : job?.learning ? (
         <div id="masarat-report" className="report print-only" dir="rtl"><h1>تقارير التقويم — {student.name}</h1><LearningSummary state={state} student={student} /></div>
       ) : job?.worksheet ? (
         <WorksheetReport student={student} lesson={job.worksheet.lesson} values={job.worksheet.values} />

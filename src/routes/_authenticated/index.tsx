@@ -6,7 +6,7 @@ import { useCloud } from "@/lib/masarat/cloud";
 import { useDbMirror } from "@/lib/masarat/dbMirror";
 import { askAssistant, extractIndividualPlan, generateInterventionPlan } from "@/lib/masarat/plan.functions";
 
-const TITLE = "منصة تكافؤ — برنامج يسير: تجسير المهارات";
+const TITLE = "منصة تكافؤ الفرص – يسير";
 const DESCRIPTION =
   "منصة متوسطة فاطمة بنت الخطاب: مسار فردي لكل طالبة في دروس تجسير المهارات بلغتي الخالدة والرياضيات، مع قياس قبلي وبعدي وسجل شواهد.";
 

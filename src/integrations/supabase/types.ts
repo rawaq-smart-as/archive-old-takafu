@@ -18,11 +18,16 @@ export type Database = {
         Row: {
           created_at: string
           data: NonNullable<Json>
+          extracted_text: string | null
+          file_url: string | null
           id: string
           local_id: string
+          parse_status: string | null
+          structured_content: Json | null
           student_ref: string | null
           teacher_id: string
           tenant_id: string | null
+          term: string | null
           title: string
           updated_at: string
         }
@@ -30,22 +35,32 @@ export type Database = {
         Insert: {
           created_at?: string
           data?: NonNullable<Json>
+          extracted_text?: string | null
+          file_url?: string | null
           id?: string
           local_id: string
+          parse_status?: string | null
+          structured_content?: Json | null
           student_ref?: string | null
           teacher_id?: string
           tenant_id?: string | null
+          term?: string | null
           title?: string
           updated_at?: string
         }
         Update: {
           created_at?: string
           data?: NonNullable<Json>
+          extracted_text?: string | null
+          file_url?: string | null
           id?: string
           local_id?: string
+          parse_status?: string | null
+          structured_content?: Json | null
           student_ref?: string | null
           teacher_id?: string
           tenant_id?: string | null
+          term?: string | null
           title?: string
           updated_at?: string
         }
@@ -63,11 +78,16 @@ export type Database = {
         Row: {
           created_at: string
           data: NonNullable<Json>
+          extracted_text: string | null
+          file_url: string | null
           id: string
           local_id: string
+          parse_status: string | null
+          structured_content: Json | null
           student_ref: string | null
           teacher_id: string
           tenant_id: string | null
+          term: string | null
           title: string
           updated_at: string
         }
@@ -75,22 +95,32 @@ export type Database = {
         Insert: {
           created_at?: string
           data?: NonNullable<Json>
+          extracted_text?: string | null
+          file_url?: string | null
           id?: string
           local_id: string
+          parse_status?: string | null
+          structured_content?: Json | null
           student_ref?: string | null
           teacher_id?: string
           tenant_id?: string | null
+          term?: string | null
           title?: string
           updated_at?: string
         }
         Update: {
           created_at?: string
           data?: NonNullable<Json>
+          extracted_text?: string | null
+          file_url?: string | null
           id?: string
           local_id?: string
+          parse_status?: string | null
+          structured_content?: Json | null
           student_ref?: string | null
           teacher_id?: string
           tenant_id?: string | null
+          term?: string | null
           title?: string
           updated_at?: string
         }
@@ -258,11 +288,16 @@ export type Database = {
         Row: {
           created_at: string
           data: NonNullable<Json>
+          extracted_text: string | null
+          file_url: string | null
           id: string
           local_id: string
+          parse_status: string | null
+          structured_content: Json | null
           student_ref: string | null
           teacher_id: string
           tenant_id: string | null
+          term: string | null
           title: string
           updated_at: string
         }
@@ -270,22 +305,32 @@ export type Database = {
         Insert: {
           created_at?: string
           data?: NonNullable<Json>
+          extracted_text?: string | null
+          file_url?: string | null
           id?: string
           local_id: string
+          parse_status?: string | null
+          structured_content?: Json | null
           student_ref?: string | null
           teacher_id?: string
           tenant_id?: string | null
+          term?: string | null
           title?: string
           updated_at?: string
         }
         Update: {
           created_at?: string
           data?: NonNullable<Json>
+          extracted_text?: string | null
+          file_url?: string | null
           id?: string
           local_id?: string
+          parse_status?: string | null
+          structured_content?: Json | null
           student_ref?: string | null
           teacher_id?: string
           tenant_id?: string | null
+          term?: string | null
           title?: string
           updated_at?: string
         }
@@ -348,11 +393,16 @@ export type Database = {
         Row: {
           created_at: string
           data: NonNullable<Json>
+          extracted_text: string | null
+          file_url: string | null
           id: string
           local_id: string
+          parse_status: string | null
+          structured_content: Json | null
           student_ref: string | null
           teacher_id: string
           tenant_id: string | null
+          term: string | null
           title: string
           updated_at: string
         }
@@ -360,22 +410,32 @@ export type Database = {
         Insert: {
           created_at?: string
           data?: NonNullable<Json>
+          extracted_text?: string | null
+          file_url?: string | null
           id?: string
           local_id: string
+          parse_status?: string | null
+          structured_content?: Json | null
           student_ref?: string | null
           teacher_id?: string
           tenant_id?: string | null
+          term?: string | null
           title?: string
           updated_at?: string
         }
         Update: {
           created_at?: string
           data?: NonNullable<Json>
+          extracted_text?: string | null
+          file_url?: string | null
           id?: string
           local_id?: string
+          parse_status?: string | null
+          structured_content?: Json | null
           student_ref?: string | null
           teacher_id?: string
           tenant_id?: string | null
+          term?: string | null
           title?: string
           updated_at?: string
         }

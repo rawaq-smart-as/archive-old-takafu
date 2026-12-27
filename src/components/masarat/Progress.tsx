@@ -343,7 +343,7 @@ export function Report({ student, entries }: { student: Student; entries: Archiv
   const overall = studentIndex(entries);
   return (
     <div id="masarat-report" className="report print-only" dir="rtl">
-      <h1>منصة تكافؤ — برنامج يسير: تجسير المهارات</h1>
+      <h1>منصة تكافؤ الفرص – يسير</h1>
       <p>متوسطة فاطمة بنت الخطاب</p>
       <h2>ملف الطالبة: {student.name}</h2>
       <p>

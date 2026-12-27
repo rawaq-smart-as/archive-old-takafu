@@ -331,7 +331,7 @@ export function PlanReport({ student, entry }: { student: Student; entry: PlanEn
   return (
     <div id="masarat-report" className="report print-only" dir="rtl">
       <h1>خطة التدخل العلاجية</h1>
-      <p>منصة تكافؤ — برنامج يسير: تجسير المهارات — متوسطة فاطمة بنت الخطاب</p>
+      <p>منصة تكافؤ الفرص – يسير — متوسطة فاطمة بنت الخطاب</p>
       <p>
         الطالبة: {student.name} — الصف: {student.grade} — المادة: {SUBJECTS[input.subject].name} —
         المهارة: {input.skill}

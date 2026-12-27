@@ -1,0 +1,4 @@
+ALTER TABLE public.curriculum_distributions ADD COLUMN term text, ADD COLUMN structured_content jsonb, ADD COLUMN extracted_text text, ADD COLUMN parse_status text, ADD COLUMN file_url text;
+ALTER TABLE public.plan_templates ADD COLUMN term text, ADD COLUMN structured_content jsonb, ADD COLUMN extracted_text text, ADD COLUMN parse_status text, ADD COLUMN file_url text;
+ALTER TABLE public.student_plans ADD COLUMN term text, ADD COLUMN structured_content jsonb, ADD COLUMN extracted_text text, ADD COLUMN parse_status text, ADD COLUMN file_url text;
+ALTER TABLE public.evidence ADD COLUMN term text, ADD COLUMN structured_content jsonb, ADD COLUMN extracted_text text, ADD COLUMN parse_status text, ADD COLUMN file_url text;

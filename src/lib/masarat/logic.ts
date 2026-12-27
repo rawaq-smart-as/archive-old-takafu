@@ -1,4 +1,4 @@
-import { LIBRARY_ARCHIVE, LIBRARY_DISTRIBUTIONS, LIBRARY_TEMPLATES, LIBRARY_VERSIONS, libraryBundleSchema, libraryPlanSchema } from "./curriculumLibrary";
+import { LIBRARY_ARCHIVE, LIBRARY_DISTRIBUTIONS, LIBRARY_STUDENT_PLANS, LIBRARY_TEMPLATES, LIBRARY_VERSIONS, libraryBundleSchema, libraryPlanSchema } from "./curriculumLibrary";
 import type { LibraryPlan } from "./curriculumLibrary";
 import { CASE_FORMS, IEP_PLANS, isIepForm } from "./caseForms";
 import type { CaseField, CaseForm } from "./caseForms";
@@ -553,6 +553,16 @@ export function removeAttachment(
     slot,
     attachmentsOf(state, studentId, slot).filter((a) => a.id !== attachmentId),
   );
+}
+
+/** Cache one reading everywhere a shared file is referenced; preserve all other attachments. */
+export function saveAttachmentResult(state:AppState, ownerId:string, slot:string, file:Attachment):AppState {
+  let found=false;
+  let next=state;
+  for (const [key,list] of Object.entries(state.attachments[ownerId] ?? {})) {
+    if (list.some((a)=>a.id===file.id)) {found=true;next=addAttachment(next,ownerId,key,file);}
+  }
+  return found?next:addAttachment(next,ownerId,slot,file);
 }
 
 export const STUDENT_FILE_FORMAT = "masarat-student-file";
@@ -1892,13 +1902,27 @@ export function matchingLibrary(records: ToolRecord[], student: Student, subject
 
 export function saveLibraryPlan(state: AppState, tool: string, id: string, plan: LibraryPlan, now: string): AppState {
   const checked = libraryPlanSchema.parse(plan);
-  return saveToolRecord(state, tool, { id, studentId: null, values: { title: checked.title, plan: JSON.stringify(checked) } }, true, now);
+  const previous = state.tools.records[tool]?.find((r) => r.id === id);
+  return saveToolRecord(state, tool, { id, studentId: null, values: { ...previous?.values, title: checked.title, term: checked.term, plan: JSON.stringify(checked), structured_content: JSON.stringify(checked) } }, true, now);
+}
+
+/** Each student's semester plan is an independent editable copy with history. */
+export function saveStudentLibraryPlan(state: AppState, student: Student, plan: LibraryPlan, now: string): AppState {
+  const checked = libraryPlanSchema.parse(plan);
+  if (checked.grade !== student.grade || checked.track !== student.track) return state;
+  const id = `${student.id}-${checked.subject}-${checked.term}`;
+  return saveToolRecord(state, LIBRARY_STUDENT_PLANS, {id,studentId:student.id,values:{title:checked.title,term:checked.term,plan:JSON.stringify(checked),structured_content:JSON.stringify(checked)}},true,now);
+}
+
+/** Existing results are displayed, never inferred again on entry or rerender. */
+export function needsPdfRead(file: Attachment, explicit = false): boolean {
+  return explicit || (!file.readAt && !file.parse_status && !file.structured_content && file.extracted_text === undefined);
 }
 
 export function exportLibrary(state: AppState) {
   const entries = (tool: string) => (state.tools.records[tool] ?? []).flatMap((record) => {
     const plan = libraryPlan(record);
-    return plan ? [{ id: record.id, plan }] : [];
+    return plan ? [{ id: record.id, plan, files:state.attachments["teacher"]?.[record.id] ?? [] }] : [];
   });
   return { format: "takafu-library-v1" as const, distributions: entries(LIBRARY_DISTRIBUTIONS), templates: entries(LIBRARY_TEMPLATES) };
 }
@@ -1910,7 +1934,15 @@ export function importLibrary(state: AppState, input: unknown, now: string, id: 
     for (const entry of entries) {
       const existing = next.tools.records[tool] ?? [];
       if (existing.some((r) => JSON.stringify(libraryPlan(r)) === JSON.stringify(entry.plan))) continue;
-      next = saveLibraryPlan(next, tool, existing.some((r) => r.id === entry.id) ? id() : entry.id, entry.plan, now);
+      const nextId=existing.some((r) => r.id === entry.id) ? id() : entry.id;
+      next = saveLibraryPlan(next, tool, nextId, entry.plan, now);
+      for (const file of entry.files ?? []) {
+        const attachment:Attachment={id:file.id,name:file.name,size:file.size,addedAt:file.addedAt,
+          ...(file.readAt!==undefined?{readAt:file.readAt}:{}),...(file.file_url!==undefined?{file_url:file.file_url}:{}),
+          ...(file.term!==undefined?{term:file.term}:{}),...(file.extracted_text!==undefined?{extracted_text:file.extracted_text}:{}),
+          ...(file.structured_content!==undefined?{structured_content:file.structured_content}:{}),...(file.parse_status!==undefined?{parse_status:file.parse_status}:{})};
+        next=addAttachment(next,"teacher",nextId,attachment);
+      }
     }
   }
   return next;
@@ -1935,7 +1967,7 @@ export function applyLibraryPlan(state: AppState, student: Student, record: Tool
   const weekRows = plan.rows.filter((row) => !Array.from({length:20}, (_,i) => weeks[tableKey("weeks",i,1)]).includes(`${SUBJECTS[plan.subject].name} — ${row.goal} (${row.lessons} حصص)`));
   const weekSlots = Array.from({length:20}, (_,i) => i).filter((i) => !hasRow(weeks,"weeks",i,2));
   if (fresh.length > goalSlots.length || weekRows.length > weekSlots.length) return fail("لا توجد خانات فارغة كافية للأهداف أو الأسابيع. بقيت الخطة والقالب كما هما؛ راجعي الملف قبل الإضافة.");
-  let next = saveToolRecord(state, LIBRARY_VERSIONS, { id: id(), studentId: student.id, values: { title: `قبل إضافة ${plan.title}`, form, snapshot: JSON.stringify(file) } }, true, now);
+  let next = saveToolRecord(state, LIBRARY_VERSIONS, { id: id(), studentId: student.id, values: { title: `قبل إضافة ${plan.title}`, form, term:plan.term, snapshot: JSON.stringify(file) } }, true, now);
   const goals: Record<string,string> = { subject: SUBJECTS[plan.subject].name, term: plan.term, type: TRACKS[plan.track].caseType };
   fresh.forEach((row,i) => { const slot = goalSlots[i]; if (slot !== undefined) { goals[tableKey("goals",slot,0)] = row.skill; goals[tableKey("goals",slot,1)] = row.goal; } });
   const weekValues: Record<string,string> = { term: plan.term };
@@ -1960,6 +1992,9 @@ export function applyLibraryPlan(state: AppState, student: Student, record: Tool
   for (const attachment of attachments) {
     if (!(next.attachments[student.id]?.[form] ?? []).some((a) => a.id === attachment.id)) next = addAttachment(next,student.id,form,attachment);
   }
-  next = saveToolRecord(next,LIBRARY_VERSIONS,{id:id(),studentId:student.id,values:{title:plan.title,form,sourceId:record.id,snapshot:JSON.stringify(next.caseFiles[student.id] ?? {})}},true,now);
+  const semesterId = `${student.id}-${plan.subject}-${plan.term}`;
+  if (!(next.tools.records[LIBRARY_STUDENT_PLANS] ?? []).some((r) => r.id === semesterId)) next = saveStudentLibraryPlan(next,student,plan,now);
+  for (const attachment of attachments) if (!(next.attachments[student.id]?.[semesterId] ?? []).some((a)=>a.id===attachment.id)) next = addAttachment(next,student.id,semesterId,attachment);
+  next = saveToolRecord(next,LIBRARY_VERSIONS,{id:id(),studentId:student.id,values:{title:plan.title,form,term:plan.term,sourceId:record.id,snapshot:JSON.stringify(next.caseFiles[student.id] ?? {})}},true,now);
   return { state: next, error: null, warning: conflicts ? `أُضيفت الخطة دون تغيير الحصص المشغولة (${conflicts}). حدّدي الحصص الناقصة في جدول الخطة.` : "أُضيفت المهارات والأهداف والأسابيع والحصص المحددة، وبقي القالب الأصلي وبيانات الطالبة السابقة كما هي." };
 }

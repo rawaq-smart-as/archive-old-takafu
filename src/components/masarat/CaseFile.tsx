@@ -242,6 +242,7 @@ export function CaseFile({
   iepReader,
   onApplyIep,
   onReadFile,
+  onPersistFile,
   initialFormId,
   onOpenWizard,
 }: {
@@ -256,6 +257,7 @@ export function CaseFile({
   iepReader: IepReader | undefined;
   onApplyIep: (formId: string, values: Record<string, string>, mode: "fill" | "replace") => void;
   onReadFile: (attachmentId: string) => void;
+  onPersistFile: (formId:string,attachment:Attachment) => void;
   /** نموذج يُفتح مباشرة عند القدوم من «الخطة الفردية» */
   initialFormId?: string | null | undefined;
   onOpenWizard?: ((formId: string, stepId?: string) => void) | undefined;
@@ -369,6 +371,7 @@ export function CaseFile({
                     caseFile={data}
                     onApply={onApplyIep}
                     onRead={onReadFile}
+                onPersist={onPersistFile}
                   />
                 </div>
               )}

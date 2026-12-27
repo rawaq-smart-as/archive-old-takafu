@@ -109,6 +109,7 @@ export function Picker({
   className,
   disabled = false,
   label,
+  searchable = false,
 }: {
   id?: string;
   value: string;
@@ -120,7 +121,9 @@ export function Picker({
   disabled?: boolean;
   /** اسم القائمة لقارئات الشاشة حين لا يرتبط بها Label */
   label?: string;
+  searchable?: boolean;
 }) {
+  const [query, setQuery] = useState("");
   const items = options.map((option) => (typeof option === "string" ? { value: option, label: option } : option));
   // قيمة محفوظة لم تعد في القائمة تبقى ظاهرة كما كُتبت
   if (value && !items.some((item) => item.value === value)) items.unshift({ value, label: value });
@@ -129,6 +132,7 @@ export function Picker({
       dir="rtl"
       value={value || NO_CHOICE}
       disabled={disabled}
+      onOpenChange={() => setQuery("")}
       onValueChange={(next) => onChange(next === NO_CHOICE ? "" : next)}
     >
       <SelectTrigger
@@ -144,12 +148,13 @@ export function Picker({
         collisionPadding={8}
         className="z-[70] max-w-[calc(100vw-1rem)]"
       >
+        {searchable && <div className="p-2"><input aria-label="بحث في الخيارات" value={query} onChange={(e)=>setQuery(e.target.value)} onKeyDown={(e)=>e.stopPropagation()} className="w-full rounded-lg border bg-background p-2 text-sm" placeholder="ابحثي في الخيارات" /></div>}
         {(placeholder !== undefined || !value) && (
           <SelectItem value={NO_CHOICE} className="py-2 ps-8 pe-2 text-base text-muted-foreground">
             {placeholder ?? "—"}
           </SelectItem>
         )}
-        {items.map((item) => (
+        {items.filter((item)=>!query || item.label.includes(query)).map((item) => (
           <SelectItem key={item.value} value={item.value} className="py-2 ps-8 pe-2 text-base whitespace-normal">
             {item.label}
           </SelectItem>

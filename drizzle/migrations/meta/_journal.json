@@ -50,6 +50,20 @@
       "when": 1798376970747,
       "tag": "0006_library_explicit_immutable_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798377622766,
+      "tag": "0007_library_terms_and_saved_pdf_results",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798378087264,
+      "tag": "0008_restore_mirror_writes_under_existing_owner_policies",
+      "breakpoints": true
     }
   ]
 }

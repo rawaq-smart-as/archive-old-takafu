@@ -151,6 +151,12 @@ export interface Attachment {
   notes?: string;
   /** متى قرأ الوكيل هذا الملف وأضاف خطته، حتى لا يُعرض للقراءة ثانية */
   readAt?: string;
+  /** Persisted result: only a new upload or an explicit reread may change it. */
+  structured_content?: Record<string, string>;
+  extracted_text?: string;
+  parse_status?: "parsed" | "needs_manual" | "failed";
+  file_url?: string;
+  term?: string;
 }
 
 /** ملف طالبة يُستورد إلى المنصة على جهاز المعلمة: بياناتها ونماذجها ومرفقاتها. */

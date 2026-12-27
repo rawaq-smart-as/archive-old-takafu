@@ -27,6 +27,11 @@ export async function saveFile(id: string, file: Blob): Promise<void> {
   memory.set(key, file);
 }
 
+/** Stable private storage reference, not a public or expiring signed URL. */
+export async function privateFileUrl(id: string): Promise<string> {
+  return `${BUCKET}/${path(await ownerId(), id)}`;
+}
+
 export async function loadFile(id: string): Promise<Blob | null> {
   const userId = await ownerId();
   const key = path(userId, id);

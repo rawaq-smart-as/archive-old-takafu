@@ -119,6 +119,7 @@ export function IepWizard({
   onChange,
   onApplyIep,
   onReadFile,
+  onPersistFile,
   onAttach,
   onDetach,
   onExport,
@@ -145,6 +146,7 @@ export function IepWizard({
   onChange: (key: string, value: string) => void;
   onApplyIep: (planId: string, values: Values, mode: "fill" | "replace") => void;
   onReadFile: (attachmentId: string) => void;
+  onPersistFile: (formId:string,attachment:Attachment) => void;
   onAttach: (attachment: Attachment) => void;
   onDetach: (attachmentId: string) => void;
   onExport: (mode: "pdf" | "word") => void;
@@ -284,6 +286,7 @@ export function IepWizard({
                 caseFile={caseFile}
                 onApply={onApplyIep}
                 onRead={onReadFile}
+                onPersist={onPersistFile}
                 onPreview={(planId) => {
                   if (planId !== formId) onPlan(planId);
                   else setOfficial(true);

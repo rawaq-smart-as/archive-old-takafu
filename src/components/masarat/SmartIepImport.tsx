@@ -3,9 +3,10 @@ import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { CASE_FORMS, IEP_PLANS } from "@/lib/masarat/caseForms";
-import { loadFile } from "@/lib/masarat/files";
+import { loadFile, saveFile, privateFileUrl } from "@/lib/masarat/files";
 import {
   iepPlanOfSubject,
+  needsPdfRead,
   keptCaseValues,
   MAX_PDF_MB,
   PLAN_MAX_PARTS,
@@ -82,6 +83,7 @@ export function SmartIepImport({
   caseFile,
   onPreview,
   onRead,
+  onPersist,
 }: {
   student: Student;
   /** ملفات PDF التي أرفقتها المعلمة لهذه الطالبة؛ يقرؤها الوكيل دون اختيارها مرة أخرى */
@@ -97,8 +99,11 @@ export function SmartIepImport({
   onPreview?: ((planId: string) => void) | undefined;
   /** يعلّم الملف المرفق مقروءاً بعد إضافة خطته */
   onRead?: ((attachmentId: string) => void) | undefined;
+  onPersist?: ((planId:string, file:Attachment) => void) | undefined;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const pending=useRef(new Map<string,Attachment>());
+  const persist=(id:string|undefined,patch:Partial<Attachment>,planId=formId ?? "iep")=>{if(!id)return;const a=pending.current.get(id) ?? attached.find((a)=>a.id===id);if(!a)return;const next={...a,...patch};pending.current.set(id,next);onPersist?.(planId,next);};
   const [busy, setBusy] = useState<"pdf" | "ai" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -124,6 +129,7 @@ export function SmartIepImport({
     try {
       const result = await readPlanInParts(reader, redacted, setProgress);
       if (!result.ok) {
+        persist(attachmentId,{extracted_text:text,parse_status:"needs_manual",notes:result.error});
         setError(result.error);
         return;
       }
@@ -136,12 +142,14 @@ export function SmartIepImport({
       const planId = iepPlanOfSubject(values["subject"] ?? "") ?? formId ?? "iep";
       const kept = keptCaseValues(caseFile[planId] ?? {}, values);
       onApply(planId, values, "fill");
+      persist(attachmentId,{extracted_text:text,structured_content:values,parse_status:"parsed",readAt:new Date().toISOString()},planId);
       if (attachmentId) onRead?.(attachmentId);
       setFileName(name);
       setAdded({ values, kept, planId });
       setScan(null);
     } catch (cause) {
       console.error("IEP agent call failed", cause);
+      persist(attachmentId,{extracted_text:text,parse_status:"needs_manual"});
       setError("تعذّر الوصول إلى الوكيل: انقطع الاتصال أو انتهت جلسة الدخول. تأكدي من الإنترنت ثم أعيدي المحاولة.");
     } finally {
       setBusy(null);
@@ -163,6 +171,9 @@ export function SmartIepImport({
       );
       return;
     }
+    if (!attachmentId && onPersist) {
+      try {const id=`f-${crypto.randomUUID()}`;await saveFile(id,file);const a:Attachment={id,name:file.name,size:file.size,addedAt:new Date().toISOString(),file_url:await privateFileUrl(id),parse_status:"needs_manual"};pending.current.set(id,a);onPersist(formId ?? "iep",a);attachmentId=id;} catch {setError("تعذّر حفظ الملف في الحساب؛ لم تبدأ القراءة. تحققي من الاتصال ثم أعيدي الرفع.");return;}
+    }
     setBusy("pdf");
     setProgress("جارٍ قراءة PDF…");
     let result: Awaited<ReturnType<typeof readPdf>>;
@@ -170,11 +181,13 @@ export function SmartIepImport({
       result = await readPdf(file, setProgress);
     } catch (cause) {
       console.error("IEP PDF text extraction failed", cause);
+      persist(attachmentId,{parse_status:"needs_manual",extracted_text:"",notes:pdfReadMessage(cause)});
       setError(pdfReadMessage(cause));
       setBusy(null);
       setProgress("");
       return;
     }
+    persist(attachmentId,{extracted_text:result.text,parse_status:"needs_manual"});
     if (result.ocrPages > 0) {
       // القراءة الضوئية قد تخطئ في كتابة الاسم فلا يُحجب؛ تراجع المعلمة النص قبل إرساله.
       setScan({ text: redactStudentIdentifiers(result.text, student.name).trim(), name: file.name, attachmentId, pages: result.ocrPages });
@@ -187,9 +200,10 @@ export function SmartIepImport({
 
   const planName = (id: string) => IEP_PLANS.find((plan) => plan.formId === id)?.label ?? "";
 
-  const unread = attached.filter((item) => !item.readAt);
+  const unread = attached.filter((item) => needsPdfRead(item));
 
-  const readAttached = async (item: Attachment) => {
+  const readAttached = async (item: Attachment, explicit=false) => {
+    if (!needsPdfRead(item,explicit)) {setMessage("نتيجة الملف محفوظة؛ لم تبدأ قراءة جديدة ولم تتغير حقولكِ.");return;}
     setError(null);
     setMessage(null);
     let blob: Blob | null;
@@ -262,8 +276,9 @@ export function SmartIepImport({
         </details>
       )}
       {attached.length > 0 && unread.length === 0 && (
-        <p className="mt-3 text-sm text-muted-foreground">كل الملفات المرفقة لهذه الطالبة قرأها الوكيل وأضاف خططها.</p>
+        <p className="mt-3 text-sm text-muted-foreground">كل الملفات لها محاولة محفوظة؛ لن تُعاد قراءتها تلقائياً.</p>
       )}
+      {attached.filter((item)=>!needsPdfRead(item)).map((item)=><details key={item.id} className="mt-3 rounded-xl border bg-background p-3"><summary className="cursor-pointer text-sm font-bold">النتيجة المحفوظة — {item.name}</summary><p className="mt-2 text-sm">{item.parse_status==="needs_manual"?"الملف محفوظ ويحتاج تعديلاً يدوياً":"لن تُعاد القراءة عند الدخول أو التحديث؛ تعديلات الخطة محفوظة."}</p>{item.structured_content && <div className="mt-2 max-h-64 overflow-auto"><table className="w-full text-sm"><tbody>{Object.entries(item.structured_content).map(([key,value])=><tr key={key}><th className="border p-2 text-start">{fieldLabel(key)}</th><td className="border p-2 whitespace-pre-wrap">{value}</td></tr>)}</tbody></table></div>}<Button variant="outline" disabled={busy!==null} onClick={()=>void readAttached(item,true)}>إعادة قراءة وتنظيم الملف</Button></details>)}
       {busy !== null && progress && <p role="status" className="mt-3 text-sm font-bold text-primary">{progress}</p>}
       {scan && (
         <div className="mt-3 rounded-xl border bg-background p-3">

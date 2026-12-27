@@ -58,7 +58,7 @@ export function AuthPage({ cloud }: { cloud: CloudApi }) {
     <main className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
       <div className="w-full max-w-md rounded-3xl border bg-card p-6 shadow-soft sm:p-8">
         <p className="text-sm font-medium text-muted-foreground">متوسطة فاطمة بنت الخطاب</p>
-        <h1 className="mt-2 font-display text-3xl font-extrabold">منصة تكافؤ</h1>
+        <h1 className="mt-2 font-display text-3xl font-extrabold">منصة تكافؤ الفرص – يسير</h1>
         <p className="mt-3 leading-relaxed text-muted-foreground">سجّلي الدخول لفتح مساحتكِ الخاصة. تُقرأ الخطط والحصص والمرفقات من حسابكِ وتُحفظ فيه تلقائياً.</p>
         {!cloud.ready ? (
           <p role="status" className="mt-6">جارٍ التحقق من الحساب…</p>

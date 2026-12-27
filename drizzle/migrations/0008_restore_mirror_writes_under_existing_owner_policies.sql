@@ -1,0 +1,1 @@
+GRANT INSERT, UPDATE ON public.lessons, public.lesson_plans, public.reports, public.evidence TO authenticated;
