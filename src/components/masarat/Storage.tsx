@@ -11,6 +11,7 @@ import { normalizeState } from "@/lib/masarat/store";
 import type { AppState, CloudApi, CloudCopy } from "@/lib/masarat/types";
 
 import { Section } from "./parts";
+import { AccountPassword } from "./AccountPassword";
 
 type Update = (fn: (s: AppState) => AppState) => void;
 
@@ -234,6 +235,7 @@ export function StorageTool({ state, update, cloud }: { state: AppState; update:
               <Button variant="outline" disabled={!!busy || !copy} onClick={() => void cloudRestore()}><CloudDownload aria-hidden="true" />استرجاع آخر نسخة من حسابكِ</Button>
               <Button variant="ghost" disabled={!!busy} onClick={() => void cloud.signOut()}><LogOut aria-hidden="true" />تسجيل الخروج</Button>
             </div>
+            <AccountPassword email={signedIn} />
           </>
         ) : (
           <>
