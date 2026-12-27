@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { NO_GOOGLE_HERE, useGoogleSignIn } from "./host";
 import { Copy, Eye, LogOut, Printer, ShieldCheck, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
@@ -79,6 +80,7 @@ function AccountForm({ api, returnPath }: { api: TeamApi; returnPath: string }) 
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ kind: "ok" | "bad"; text: string } | null>(null);
+  const googleHere = useGoogleSignIn();
 
   const run = async (mode: "in" | "up" | "google") => {
     if (mode !== "google" && (!/^\S+@\S+\.\S+$/.test(mail.trim()) || password.length < 8)) {
@@ -120,11 +122,14 @@ function AccountForm({ api, returnPath }: { api: TeamApi; returnPath: string }) 
       <div className="flex flex-wrap gap-2">
         <Button type="button" disabled={busy} onClick={() => void run("in")}>تسجيل الدخول</Button>
         <Button type="button" variant="outline" disabled={busy} onClick={() => void run("up")}>إنشاء حساب جديد</Button>
-        <Button type="button" variant="outline" disabled={busy} onClick={() => void run("google")} className="gap-2 bg-white text-[#1f1f1f] hover:bg-white/90">
-          <GoogleLogo />
-          المتابعة بحساب Google
-        </Button>
+        {googleHere && (
+          <Button type="button" variant="outline" disabled={busy} onClick={() => void run("google")} className="gap-2 bg-white text-[#1f1f1f] hover:bg-white/90">
+            <GoogleLogo />
+            المتابعة بحساب Google
+          </Button>
+        )}
       </div>
+      {!googleHere && <p className="text-sm leading-relaxed text-muted-foreground">{NO_GOOGLE_HERE}</p>}
       {note && <Note kind={note.kind}>{note.text}</Note>}
     </div>
   );

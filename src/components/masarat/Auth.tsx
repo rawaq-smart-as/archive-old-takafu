@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { CloudApi } from "@/lib/masarat/types";
 
+import { NO_GOOGLE_HERE, useGoogleSignIn } from "./host";
+
 function GoogleLogo() {
   return (
     <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18">
@@ -19,6 +21,7 @@ function GoogleLogo() {
 
 export function AuthPage({ cloud }: { cloud: CloudApi }) {
   const navigate = useNavigate();
+  const googleHere = useGoogleSignIn();
   const [mail, setMail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -64,19 +67,25 @@ export function AuthPage({ cloud }: { cloud: CloudApi }) {
           <p role="status" className="mt-6">جارٍ التحقق من الحساب…</p>
         ) : (
           <>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void cloud.google().then((error) => error && setMessage({ kind: "bad", text: error }))}
-              className="mt-6 inline-flex h-10 w-full items-center justify-center gap-[10px] rounded-md border border-[#747775] bg-white px-3 text-sm font-medium leading-5 text-[#1F1F1F]"
-            >
-              <GoogleLogo />
-              المتابعة باستخدام Google
-            </button>
-            <div className="my-5 flex items-center gap-3 text-sm text-muted-foreground" aria-hidden="true">
-              <span className="h-px flex-1 bg-border" />أو بالبريد وكلمة مرور<span className="h-px flex-1 bg-border" />
-            </div>
-            <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void sign("in"); }}>
+            {googleHere ? (
+              <>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void cloud.google().then((error) => error && setMessage({ kind: "bad", text: error }))}
+                className="mt-6 inline-flex h-10 w-full items-center justify-center gap-[10px] rounded-md border border-[#747775] bg-white px-3 text-sm font-medium leading-5 text-[#1F1F1F]"
+              >
+                <GoogleLogo />
+                المتابعة باستخدام Google
+              </button>
+              <div className="my-5 flex items-center gap-3 text-sm text-muted-foreground" aria-hidden="true">
+                <span className="h-px flex-1 bg-border" />أو بالبريد وكلمة مرور<span className="h-px flex-1 bg-border" />
+              </div>
+              </>
+            ) : (
+              <p className="mt-6 rounded-xl border bg-muted/40 p-3 text-sm leading-relaxed text-muted-foreground">{NO_GOOGLE_HERE}</p>
+            )}
+            <form className={googleHere ? "space-y-4" : "mt-5 space-y-4"} onSubmit={(event) => { event.preventDefault(); void sign("in"); }}>
               <div>
                 <Label htmlFor="auth-mail">البريد الإلكتروني</Label>
                 <Input id="auth-mail" type="email" dir="ltr" autoComplete="email" value={mail} onChange={(event) => setMail(event.target.value)} className="mt-1" />
