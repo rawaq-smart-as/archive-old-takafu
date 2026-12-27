@@ -12,6 +12,7 @@ import type { AppState, CloudApi, CloudCopy } from "@/lib/masarat/types";
 
 import { Section } from "./parts";
 import { AccountPassword } from "./AccountPassword";
+import { NO_GOOGLE_HERE, useGoogleSignIn } from "./host";
 
 type Update = (fn: (s: AppState) => AppState) => void;
 
@@ -37,6 +38,7 @@ function GoogleLogo() {
 
 /** النسخ الاحتياطية والاسترجاع في حساب المعلمة؛ لا نقطة رجوع أو حفظ دائم على الجهاز. */
 export function StorageTool({ state, update, cloud }: { state: AppState; update: Update; cloud: CloudApi | undefined }) {
+  const googleHere = useGoogleSignIn();
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState<{ kind: "ok" | "bad"; text: string } | null>(null);
   const [pending, setPending] = useState<{ next: AppState; files: { id: string; blob: Blob }[]; lost: string[]; from: string } | null>(null);
@@ -240,7 +242,11 @@ export function StorageTool({ state, update, cloud }: { state: AppState; update:
         ) : (
           <>
             <p className="leading-relaxed text-muted-foreground">سجّلي الدخول لتحفظي بيانات المنصة وملفاتها في حسابكِ الخاص وتفتحيها من أي جهاز.</p>
-            <button type="button" disabled={!!busy} onClick={() => void cloud.google().then((error) => error && bad(error))} className="mt-3 inline-flex h-10 items-center gap-[10px] rounded-md border border-[#747775] bg-white px-3 text-sm font-medium leading-5 text-[#1F1F1F]"><GoogleLogo />المتابعة باستخدام Google</button>
+            {googleHere ? (
+              <button type="button" disabled={!!busy} onClick={() => void cloud.google().then((error) => error && bad(error))} className="mt-3 inline-flex h-10 items-center gap-[10px] rounded-md border border-[#747775] bg-white px-3 text-sm font-medium leading-5 text-[#1F1F1F]"><GoogleLogo />المتابعة باستخدام Google</button>
+            ) : (
+              <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{NO_GOOGLE_HERE}</p>
+            )}
             <p className="mt-4 font-bold">أو بالبريد وكلمة مرور</p>
             <div className="mt-2 grid gap-3 sm:grid-cols-2">
               <div><Label htmlFor="cloud-mail">البريد الإلكتروني</Label><Input id="cloud-mail" type="email" dir="ltr" autoComplete="email" value={mail} onChange={(e) => setMail(e.target.value)} className="mt-1" /></div>
