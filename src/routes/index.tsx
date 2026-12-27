@@ -3,6 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 
 import { MasaratApp } from "@/components/masarat/MasaratApp";
 import { useCloud } from "@/lib/masarat/cloud";
+import { useDbMirror } from "@/lib/masarat/dbMirror";
 import { askAssistant, extractIndividualPlan, generateInterventionPlan } from "@/lib/masarat/plan.functions";
 
 const TITLE = "منصة تكافؤ — برنامج يسير: تجسير المهارات";
@@ -30,6 +31,7 @@ function Index() {
   const readIep = useServerFn(extractIndividualPlan);
   const ask = useServerFn(askAssistant);
   const cloud = useCloud();
+  const mirror = useDbMirror();
   const { view } = Route.useSearch();
   const navigate = Route.useNavigate();
   return (
@@ -39,6 +41,7 @@ function Index() {
       iepReader={(text) => readIep({ data: text })}
       assistant={(input) => ask({ data: input })}
       cloud={cloud}
+      onState={mirror}
       view={view}
       onView={(next) => void navigate({ to: ".", search: next === "home" ? {} : { view: next } })}
     />

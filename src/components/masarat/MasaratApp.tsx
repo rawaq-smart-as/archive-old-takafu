@@ -467,6 +467,7 @@ export function MasaratApp({
   cloud,
   view,
   onView,
+  onState,
 }: {
   standalone?: boolean;
   planner?: Planner;
@@ -476,11 +477,16 @@ export function MasaratApp({
   /** القسم المفتوح حين يحفظه الرابط؛ بدونه تحفظه الصفحة نفسها (الملف المستقل) */
   view?: string | undefined;
   onView?: (view: SectionId) => void;
+  /** يُستدعى عند كل تغيير في بيانات المنصة ليحفظها المسار في قاعدة البيانات؛ الملف المستقل لا يمرره. */
+  onState?: (state: AppState) => void;
 } = {}) {
   const [localView, setLocalView] = useState<SectionId>("home");
   const section: SectionId = onView ? (isSectionId(view) ? view : "home") : localView;
   const openSection = onView ?? setLocalView;
   const { state, update, saveProblem } = useMasarat();
+  useEffect(() => {
+    if (state) onState?.(state);
+  }, [onState, state]);
   if (!state) {
     return (
       <div className="flex min-h-screen items-center justify-center text-lg text-muted-foreground">
