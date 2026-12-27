@@ -8,10 +8,15 @@ export const SUBJECTS: Record<SubjectId, { name: string; icon: string }> = {
   math: { name: "الرياضيات", icon: "🔢" },
 };
 
+/** حالة الطالبة: مسار تعليمي ميسّر (برنامج يسير) أو صعوبات تعلم. */
+export type TrackId = "yaseer" | "ld";
+
 export interface Student {
   id: string;
   name: string;
   grade: Grade;
+  /** تُحدَّد عند التسجيل؛ غيابها يعني طالبة سابقة لم تُحدَّد حالتها فتظهر لها كل النماذج */
+  track?: TrackId;
 }
 
 export interface QuizQuestion {

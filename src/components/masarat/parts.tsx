@@ -2,6 +2,7 @@ import { ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
 
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
 import { TONE_PANEL, TONE_TILE, titleIcon } from "./icons";
@@ -90,5 +91,70 @@ export function Section({
         {children}
       </div>
     </section>
+  );
+}
+
+const NO_CHOICE = "__none__";
+
+/**
+ * قائمة منسدلة المنصة: تُرسم لوحتها في طبقة مستقلة فوق الصفحة (Portal) فلا يقطعها قسم مطوي أو نافذة
+ * أو حافة جدول، وتُفتح من اليمين لليسار وتلتف الأسماء الطويلة داخلها. placeholder يضيف خياراً فارغاً.
+ */
+export function Picker({
+  id,
+  value,
+  onChange,
+  options,
+  placeholder,
+  className,
+  disabled = false,
+  label,
+}: {
+  id?: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: readonly (string | { value: string; label: string })[];
+  /** نص الخيار الفارغ؛ بدونه لا يمكن إفراغ القائمة */
+  placeholder?: string;
+  className?: string;
+  disabled?: boolean;
+  /** اسم القائمة لقارئات الشاشة حين لا يرتبط بها Label */
+  label?: string;
+}) {
+  const items = options.map((option) => (typeof option === "string" ? { value: option, label: option } : option));
+  // قيمة محفوظة لم تعد في القائمة تبقى ظاهرة كما كُتبت
+  if (value && !items.some((item) => item.value === value)) items.unshift({ value, label: value });
+  return (
+    <Select
+      dir="rtl"
+      value={value || NO_CHOICE}
+      disabled={disabled}
+      onValueChange={(next) => onChange(next === NO_CHOICE ? "" : next)}
+    >
+      <SelectTrigger
+        {...(id ? { id } : {})}
+        {...(label ? { "aria-label": label } : {})}
+        data-takafu-picker
+        className={cn("h-11 min-w-0 gap-2 text-start text-base font-medium shadow-none [&>span]:min-w-0", className)}
+      >
+        <SelectValue placeholder={placeholder ?? ""} />
+      </SelectTrigger>
+      <SelectContent
+        dir="rtl"
+        collisionPadding={8}
+        className="z-[70] max-w-[calc(100vw-1rem)]"
+      >
+        {(placeholder !== undefined || !value) && (
+          <SelectItem value={NO_CHOICE} className="py-2 ps-8 pe-2 text-base text-muted-foreground">
+            {placeholder ?? "—"}
+          </SelectItem>
+        )}
+        {items.map((item) => (
+          <SelectItem key={item.value} value={item.value} className="py-2 ps-8 pe-2 text-base whitespace-normal">
+            {item.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

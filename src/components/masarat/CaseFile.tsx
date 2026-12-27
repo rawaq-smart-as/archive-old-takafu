@@ -15,7 +15,8 @@ import {
   isIepForm,
 } from "@/lib/masarat/caseForms";
 import type { CaseField, CaseForm } from "@/lib/masarat/caseForms";
-import { achievementDate, dayName, followUpBySkill, hijriDate, studentTimetable, tableKey } from "@/lib/masarat/logic";
+import { achievementDate, dayName, followUpBySkill, hijriDate, studentTimetable, tableKey, trackFields, trackForms, trackOf, withTrackExtras } from "@/lib/masarat/logic";
+import { TRACK_DRAFT_NOTE } from "@/lib/masarat/tracks";
 import type { Attachment, IepReader, Student, ToolRecord } from "@/lib/masarat/types";
 import { cn } from "@/lib/utils";
 
@@ -262,6 +263,8 @@ export function CaseFile({
   const [open, setOpen] = useState(Boolean(initialFormId));
   const [formId, setFormId] = useState<string | null>(initialFormId ?? null);
   const [refs, setRefs] = useState(false);
+  const track = trackOf(student);
+  const shownForms = trackForms(student.track, data);
   const form = CASE_FORMS.find((f) => f.id === formId);
   const filled = (f: CaseForm) => Object.keys(data[f.id] ?? {}).length > 0;
   const filledIds = CASE_FORMS.filter(filled).map((f) => f.id);
@@ -281,10 +284,19 @@ export function CaseFile({
         برنامج يسير التعليمي. ملف خاص بهذه الطالبة وحدها · المعبّأ منه {filledIds.length} من{" "}
         {CASE_FORMS.length}.
       </p>
+      <p className="mt-2 rounded-xl bg-primary-soft px-3 py-2 text-sm leading-relaxed">
+        {track ? (
+          <>
+            <span className="font-bold">حالة الطالبة: {track.label}.</span> {TRACK_DRAFT_NOTE}
+          </>
+        ) : (
+          "لم تُحدَّد حالة هذه الطالبة بعد، فتظهر لها كل النماذج والحقول. حدّديها من «حالة الطالبة» أعلى الصفحة."
+        )}
+      </p>
       {open && (
         <div className="mt-4 space-y-4">
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {CASE_FORMS.map((f) => (
+            {shownForms.map((f) => (
               <button
                 key={f.id}
                 type="button"
@@ -381,7 +393,7 @@ export function CaseFile({
                 />
               </div>
               <div className="mt-4 grid gap-3 md:grid-cols-2">
-                {form.fields.map((field, i) => (
+                {trackFields(student.track, form.id, form.fields, data[form.id] ?? {}).map((field, i) => (
                   <FieldInput
                     key={`${form.id}-${i}`}
                     formId={form.id}
@@ -404,24 +416,28 @@ export function CaseFile({
               طباعة ملف الحالة كاملاً
             </Button>
             <Button variant="outline" aria-expanded={refs} onClick={() => setRefs((r) => !r)}>
-              📚 المراجع الرسمية وضوابط برنامج يسير
+              📚 {track?.id === "ld" ? "المراجع الرسمية لصعوبات التعلم" : "المراجع الرسمية وضوابط برنامج يسير"}
             </Button>
           </div>
 
           {refs && (
             <div className="rounded-2xl border bg-background p-4">
-              <h3 className="font-bold">من وثيقة «آلية العمل في برنامج يسير التعليمي» (١٤٣٧هـ)</h3>
-              <ul className="mt-2 list-disc space-y-1 pe-0 ps-5 leading-relaxed">
-                {YASEER_NOTES.map((note) => (
-                  <li key={note}>{note}</li>
-                ))}
-              </ul>
-              <p className="mt-2 text-sm text-muted-foreground">
-                راجعي آخر تعاميم إدارة التعليم، فقد تُحدَّث الضوابط بعد صدور الوثيقة.
-              </p>
-              <h3 className="mt-4 font-bold">المصادر</h3>
+              {(track ? track.notes : YASEER_NOTES).length > 0 && (
+                <>
+                  <h3 className="font-bold">من وثيقة «آلية العمل في برنامج يسير التعليمي» (١٤٣٧هـ)</h3>
+                  <ul className="mt-2 list-disc space-y-1 pe-0 ps-5 leading-relaxed">
+                    {(track ? track.notes : YASEER_NOTES).map((note) => (
+                      <li key={note}>{note}</li>
+                    ))}
+                  </ul>
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    راجعي آخر تعاميم إدارة التعليم، فقد تُحدَّث الضوابط بعد صدور الوثيقة.
+                  </p>
+                </>
+              )}
+              <h3 className={cn("font-bold", (track ? track.notes : YASEER_NOTES).length > 0 && "mt-4")}>المصادر</h3>
               <ul className="mt-2 space-y-1">
-                {CASE_SOURCES.map((source) => (
+                {(track ? track.guides : CASE_SOURCES).map((source) => (
                   <li key={source.url}>
                     <a
                       href={source.url}
@@ -536,7 +552,7 @@ export function CaseReport({
                 </tr>
               </tbody>
             </table>
-            {fieldBlocks(form.fields).map((block, i) => {
+            {fieldBlocks(withTrackExtras(student.track, form.id, form.fields, values)).map((block, i) => {
               if (block.kind === "heading") return <h2 key={i}>{block.label}</h2>;
               if (block.kind === "note") {
                 return (

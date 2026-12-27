@@ -1,4 +1,4 @@
-import { Printer, Archive, ArchiveRestore, ArrowRight, Download, Eye, EyeOff, Pencil, Plus, Save, Trash2 } from "lucide-react";
+import { Printer, UserPlus, Archive, ArchiveRestore, ArrowRight, Download, Eye, EyeOff, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode, PointerEvent as ReactPointerEvent } from "react";
 
@@ -9,6 +9,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { DAY_PERIODS, IEP_GRID_ID, IEP_PLANS, SCHOOL_DAYS } from "@/lib/masarat/caseForms";
 import {
   sessionSchedule,
+  activateWaitlist,
+  trackTests,
   daySchedule,
   attendanceKey,
   setAttendance,
@@ -44,8 +46,10 @@ import {
   SURVEY_STATEMENTS,
   WORK_HUB,
   WORK_ORDER,
+  WAITLIST_ACTIVE,
 } from "@/lib/masarat/tools";
 import type { RecordTool, SectionId, ToolField } from "@/lib/masarat/tools";
+import { TRACK_DRAFT_NOTE } from "@/lib/masarat/tracks";
 import { APPROVAL_STATUSES } from "@/lib/masarat/types";
 import type {
   AppState,
@@ -65,7 +69,7 @@ import type { AiStarter } from "./Assistant";
 import { Attachments } from "./Attachments";
 import { QuizGame } from "./Games";
 import { SectionIcon } from "./icons";
-import { Section } from "./parts";
+import { Picker, Section } from "./parts";
 import { StorageTool } from "./Storage";
 
 type Update = (fn: (state: AppState) => AppState) => void;
@@ -321,17 +325,7 @@ function FieldEditor({
           onChange={(e) => onChange(e.target.value)}
         />
       ) : field.kind === "select" ? (
-        <select
-          id={id}
-          className={FIELD_CLASS}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-        >
-          <option value="">— اختاري —</option>
-          {(field.options ?? []).map((option) => (
-            <option key={option}>{option}</option>
-          ))}
-        </select>
+        <Picker id={id} className={FIELD_CLASS} value={value} onChange={onChange} options={field.options ?? []} placeholder="— اختاري —" />
       ) : (
         <Input
           id={id}
@@ -410,7 +404,7 @@ function RecordSheet({ tool, record, studentName }: { tool: RecordTool; record: 
       <p className="text-sm text-muted-foreground">{SHEET_SCHOOL}</p>
       <h4 className="mt-1 text-lg font-extrabold">{tool.title}</h4>
       {studentName && <p>اسم الطالبة: {studentName}</p>}
-      <table className="mt-2 w-full border-collapse text-sm">
+      <div className="overflow-x-auto"><table className="mt-2 w-full border-collapse text-sm">
         <tbody>
           {sheetRows(tool, record).map((row) => (
             <tr key={row.label} className="border align-top">
@@ -421,7 +415,7 @@ function RecordSheet({ tool, record, studentName }: { tool: RecordTool; record: 
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
       <p className="mt-6 flex flex-wrap gap-x-10 gap-y-2 text-sm">
         {SHEET_SIGNS.map((sign) => (
           <span key={sign}>{sign}: ……………………</span>
@@ -437,13 +431,22 @@ function RecordsTool({
   state,
   update,
   student,
+  onView,
 }: {
   tool: RecordTool;
   state: AppState;
   update: Update;
   student: Student;
+  onView: (view: SectionId) => void;
 }) {
   const studentId = tool.perStudent ? student.id : null;
+  // قائمة الاختبارات تتبع حالة الطالبة؛ بقية الأقسام كما في بياناتها
+  const fields =
+    tool.id === "tests"
+      ? tool.fields.map((field) =>
+          field.id === "test" ? { ...field, options: trackTests(student.track, field.options ?? []) } : field,
+        )
+      : tool.fields;
   const records = toolRecords(state, tool.id, studentId);
   const [draft, setDraft] = useState<{ id: string; values: Record<string, string> } | null>(null);
   const [playing, setPlaying] = useState<string | null>(null);
@@ -496,21 +499,13 @@ function RecordsTool({
           <Label htmlFor={`${tool.id}-student`} className="font-bold">
             اختاري الطالبة
           </Label>
-          <select
+          <Picker
             id={`${tool.id}-student`}
             value={student.id}
-            onChange={(event) => {
-              const id = event.target.value;
-              update((s) => ({ ...s, activeStudentId: id }));
-            }}
+            onChange={(id) => update((s) => ({ ...s, activeStudentId: id }))}
             className={cn(FIELD_CLASS, "mt-1")}
-          >
-            {state.students.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
+            options={state.students.map((item) => ({ value: item.id, label: item.name }))}
+          />
         </div>
       )}
       {tool.cards && menu && (
@@ -535,6 +530,9 @@ function RecordsTool({
           العودة إلى {tool.title}
         </Button>
       )}
+      {tool.id === "tests" && student.track && (
+        <p className="mt-2 rounded-xl bg-muted px-3 py-2 text-sm leading-relaxed">{TRACK_DRAFT_NOTE}</p>
+      )}
       {tool.draftNote && (
         <p className="mt-2 rounded-xl bg-accent px-3 py-2 text-sm font-bold text-accent-foreground">
           ⚠️ {tool.draftNote}
@@ -543,7 +541,7 @@ function RecordsTool({
       {draft && (
         <div className="mt-3 rounded-2xl border-2 border-primary/25 bg-primary-soft p-3">
           <div className="grid gap-3 md:grid-cols-2">
-            {tool.fields.map((field) => (
+            {fields.map((field) => (
               <FieldEditor
                 key={field.id}
                 field={field}
@@ -629,6 +627,21 @@ function RecordsTool({
                     </dl>
                   </div>
                   <div className="flex flex-wrap gap-1" role="group" aria-label={`إجراءات ${recordTitle(tool, record)}`}>
+                    {tool.id === "waitlist" && !filed(record) && (
+                      <Button
+                        size="sm"
+                        disabled={!record.values["name"]}
+                        onClick={() => {
+                          const idBase = `s-${Date.now().toString(36)}`;
+                          const now = new Date().toISOString();
+                          update((s) => activateWaitlist(s, record.id, idBase, now)?.state ?? s);
+                          onView("iep");
+                        }}
+                      >
+                        <UserPlus aria-hidden="true" />
+                        {record.values["status"] === WAITLIST_ACTIVE ? "فتح خطة الطالبة" : "تحويل إلى طالبة نشطة وفتح خطتها"}
+                      </Button>
+                    )}
                     <Button
                       size="sm"
                       variant="outline"
@@ -1642,7 +1655,7 @@ export function ToolView({
     return (
       <>
         {back}
-        <RecordsTool key={`${tool.id}-${student.id}`} tool={tool} state={state} update={update} student={student} />
+        <RecordsTool key={`${tool.id}-${student.id}`} tool={tool} state={state} update={update} student={student} onView={onView} />
       </>
     );
   if (view === "teacher-table")

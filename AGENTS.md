@@ -52,3 +52,5 @@ use the editor.
 - Follow-up sheets, lesson files and lesson icons, student-name privacy for model input and attached PDFs: `src/lib/masarat/AGENTS.md`.
 - The home «جدول الحصص» (`WeekSchedule`) derives each dated day from plan grids plus sessions via `daySchedule`/`schoolWeek`; it stores nothing. Why: the timetable has one source, the subject plan's grid.
 - Tenants and invitations: `src/lib/masarat/AGENTS.md`.
+- Student status (`Student.track`: `yaseer` | `ld`) adapts guides, tests, forms and fields from data in `src/lib/masarat/tracks.ts` through `trackForms`/`trackFields`/`trackTests`; a filled field or form is never hidden, and no track shows everything. The LD waitlist is the `waitlist` record tool, activated by `activateWaitlist`. Why: the teacher edits the adaptation lists, and nothing she wrote may disappear.
+- Dropdowns use `Picker` (`parts.tsx`, Radix Select in a portal, RTL), never a native `<select>`. Why: the teacher asked that lists open whole above sections, dialogs and tables.

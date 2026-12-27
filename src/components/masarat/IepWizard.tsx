@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { fieldBlocks, CASE_FORMS, IEP_FORM_ID, IEP_PHRASES, IEP_PLANS, IEP_STEPS } from "@/lib/masarat/caseForms";
 import type { CaseField } from "@/lib/masarat/caseForms";
-import { fieldsProgress, tableKey, toggleLine } from "@/lib/masarat/logic";
+import { fieldsProgress, tableKey, toggleLine, trackFields } from "@/lib/masarat/logic";
 import type { Attachment, IepReader, Student, ToolRecord } from "@/lib/masarat/types";
 import { cn } from "@/lib/utils";
 
@@ -160,9 +160,18 @@ export function IepWizard({
   const step = IEP_STEPS[index];
   if (!FORM || !step) return null;
 
-  const fieldsOf = (ids: string[]) => FORM.fields.filter((f) => hasId(f) && ids.includes(f.id));
+  const shown = trackFields(student.track, formId, FORM.fields, values);
+  // الحقل الذي تضيفه المنصة للحالة يتبع خطوة الحقل الذي قبله
+  const fieldsOf = (ids: string[]) =>
+    shown.filter((f, i) => {
+      if (!hasId(f)) return false;
+      if (ids.includes(f.id)) return true;
+      const official = FORM.fields.some((item) => hasId(item) && item.id === f.id);
+      const before = shown[i - 1];
+      return !official && before !== undefined && hasId(before) && ids.includes(before.id);
+    });
   const stepFields = fieldsOf(step.fields);
-  const all = fieldsProgress(FORM.fields, values);
+  const all = fieldsProgress(shown, values);
   const last = index === IEP_STEPS.length - 1;
   const pdfs = files[formId] ?? [];
   const otherPdfs = Object.entries(files).flatMap(([slot, list]) => (slot === formId ? [] : list));
@@ -371,7 +380,7 @@ export function IepWizard({
                 فتح مسار الاعتماد وتوقيع المديرة
               </button>
             </p>
-            <Preview fields={FORM.fields} values={values} />
+            <Preview fields={shown} values={values} />
             <Attachments
               label={`ملفات PDF لخطة ${planLabel} (المرفقة بنموذج 9)`}
               items={pdfs}

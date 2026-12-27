@@ -25,6 +25,7 @@ import {
 import { GRADES } from "@/lib/masarat/types";
 import type { AppState, Grade, IepReader, IepSuggestion } from "@/lib/masarat/types";
 
+import { Picker } from "./parts";
 import { extractPdfText, fieldLabel } from "./SmartIepImport";
 
 type Step = "pdf" | "name" | "ai" | "review";
@@ -226,16 +227,13 @@ export function PdfStudentImport({
               </div>
               <div className="grid gap-1">
                 <Label htmlFor="pdf-student-grade">الصف الدراسي</Label>
-                <select
+                <Picker
                   id="pdf-student-grade"
                   className="h-10 min-w-0 rounded-lg border border-input bg-background px-3 text-base font-medium"
                   value={grade}
-                  onChange={(e) => setGrade(e.target.value as Grade)}
-                >
-                  {GRADES.map((g) => (
-                    <option key={g}>{g}</option>
-                  ))}
-                </select>
+                  onChange={(next) => setGrade(next as Grade)}
+                  options={GRADES}
+                />
               </div>
             </div>
           )}

@@ -29,7 +29,7 @@ import type { AppState, Lesson, Student } from "@/lib/masarat/types";
 import { OrderGameCard, QuizGame } from "./Games";
 import { Lab3D } from "./Lab";
 import { ExplainCard, ReadingCard } from "./LessonContent";
-import { Section } from "./parts";
+import { Picker, Section } from "./parts";
 
 const FIELD = "mt-1 h-10 w-full rounded-md border border-input bg-background px-3 text-sm";
 
@@ -191,29 +191,16 @@ function InvitationsManager({ api, role }: { api: TeamApi; role: TeamRole }) {
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <Label htmlFor="invite-type">نوع الدعوة</Label>
-            <select id="invite-type" className={FIELD} value={type} onChange={(e) => setType(e.target.value as InviteType)}>
-              {types.map((item) => (
-                <option key={item} value={item}>{ROLE_LABEL[item]}</option>
-              ))}
-            </select>
+            <Picker id="invite-type" className={FIELD} value={type} onChange={(next) => setType(next as InviteType)} options={types.map((item) => ({ value: item, label: ROLE_LABEL[item] }))} />
           </div>
           <div>
             <Label htmlFor="invite-days">مدة صلاحية الرابط</Label>
-            <select id="invite-days" className={FIELD} value={days} onChange={(e) => setDays(Number(e.target.value))}>
-              {[1, 3, 7, 14, 30].map((count) => (
-                <option key={count} value={count}>{count === 1 ? "يوم واحد" : `${count} يوماً`}</option>
-              ))}
-            </select>
+            <Picker id="invite-days" className={FIELD} value={String(days)} onChange={(next) => setDays(Number(next))} options={[1, 3, 7, 14, 30].map((count) => ({ value: String(count), label: count === 1 ? "يوم واحد" : `${count} يوماً` }))} />
           </div>
           {type === "student" ? (
             <div className="sm:col-span-2">
               <Label htmlFor="invite-student">الطالبة</Label>
-              <select id="invite-student" className={FIELD} value={studentRef} onChange={(e) => setStudentRef(e.target.value)}>
-                <option value="">اختاري الطالبة</option>
-                {students.map((student) => (
-                  <option key={student.id} value={student.id}>{student.name}</option>
-                ))}
-              </select>
+              <Picker id="invite-student" className={FIELD} value={studentRef} onChange={setStudentRef} placeholder="اختاري الطالبة" options={students.map((student) => ({ value: student.id, label: student.name }))} />
               {students.length === 0 && (
                 <p className="mt-1 text-sm text-muted-foreground">تظهر طالباتكِ هنا بعد حفظ نسختكِ في السحابة من «التخزين والسحابة».</p>
               )}
@@ -373,23 +360,21 @@ function Supervision({ api }: { api: TeamApi }) {
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <Label htmlFor="sup-teacher">المعلمة</Label>
-            <select id="sup-teacher" className={FIELD} value={teacherId} onChange={(e) => void open(e.target.value)}>
-              <option value="">{teachers === null ? "جارٍ التحميل…" : "اختاري المعلمة"}</option>
-              {(teachers ?? []).map((row) => (
-                <option key={row.teacherId} value={row.teacherId}>
-                  {(row.fullName || "معلمة بلا اسم") + (row.savedAt ? ` — آخر حفظ ${day(row.savedAt)}` : " — لا نسخة بعد")}
-                </option>
-              ))}
-            </select>
+            <Picker
+              id="sup-teacher"
+              className={FIELD}
+              value={teacherId}
+              onChange={(next) => void open(next)}
+              placeholder={teachers === null ? "جارٍ التحميل…" : "اختاري المعلمة"}
+              options={(teachers ?? []).map((row) => ({
+                value: row.teacherId,
+                label: (row.fullName || "معلمة بلا اسم") + (row.savedAt ? ` — آخر حفظ ${day(row.savedAt)}` : " — لا نسخة بعد"),
+              }))}
+            />
           </div>
           <div>
             <Label htmlFor="sup-student">الطالبة</Label>
-            <select id="sup-student" className={FIELD} value={studentId} disabled={!state} onChange={(e) => setStudentId(e.target.value)}>
-              <option value="">اختاري الطالبة</option>
-              {(state?.students ?? []).map((item) => (
-                <option key={item.id} value={item.id}>{item.name}</option>
-              ))}
-            </select>
+            <Picker id="sup-student" className={FIELD} value={studentId} disabled={!state} onChange={setStudentId} placeholder="اختاري الطالبة" options={(state?.students ?? []).map((item) => ({ value: item.id, label: item.name }))} />
           </div>
         </div>
         {note && <Note kind="bad">{note}</Note>}
@@ -426,12 +411,7 @@ function StudentHome({ api }: { api: TeamApi }) {
     <div className="space-y-4">
       <div>
         <Label htmlFor="my-lesson">دروسي</Label>
-        <select id="my-lesson" className={FIELD} value={lessonId} onChange={(e) => setLessonId(e.target.value)}>
-          <option value="">اختاري درساً</option>
-          {lessons.map((item) => (
-            <option key={item.id} value={item.id}>{`${SUBJECTS[item.subject]?.name ?? ""} — ${item.title}`}</option>
-          ))}
-        </select>
+        <Picker id="my-lesson" className={FIELD} value={lessonId} onChange={setLessonId} placeholder="اختاري درساً" options={lessons.map((item) => ({ value: item.id, label: `${SUBJECTS[item.subject]?.name ?? ""} — ${item.title}` }))} />
       </div>
       {lesson && (
         <div key={lesson.id} className="space-y-4">

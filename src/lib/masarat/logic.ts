@@ -1,6 +1,11 @@
-import { CASE_FORMS } from "./caseForms";
+import { CASE_FORMS, IEP_PLANS, isIepForm } from "./caseForms";
+import type { CaseField, CaseForm } from "./caseForms";
+import { WAITLIST_ACTIVE } from "./tools";
+import { TRACKS, TRACK_IDS } from "./tracks";
+import type { TrackInfo } from "./tracks";
 import { GRADES, SESSION_MASTERED, SUBJECTS } from "./types";
 import type {
+  TrackId,
   StudentLesson,
   AppState,
   ApprovalStatus,
@@ -851,19 +856,150 @@ export function parseStudentNames(text: string, existing: string[]): string[] {
   return names;
 }
 
-/** يضيف الطالبات الجديدات بملف مستقل لكل واحدة، ويفتح ملف أولاهن. */
-export function addStudents(state: AppState, names: string[], grade: Grade, idBase: string): AppState {
-  const added = parseStudentNames(names.join("\n"), state.students.map((s) => s.name)).map(
-    (name, i) => ({ id: `${idBase}-${i}`, name, grade }),
+/** يضيف الطالبات الجديدات بملف مستقل لكل واحدة، ويفتح ملف أولاهن. الحالة (track) تُسجَّل لكل واحدة إن اختيرت. */
+export function addStudents(state: AppState, names: string[], grade: Grade, idBase: string, track?: TrackId): AppState {
+  const added: Student[] = parseStudentNames(names.join("\n"), state.students.map((s) => s.name)).map(
+    (name, i) => ({ id: `${idBase}-${i}`, name, grade, ...(track ? { track } : {}) }),
   );
   const first = added[0];
   if (!first) return state;
-  return {
+  let next: AppState = {
     ...state,
     students: [...state.students, ...added],
     activeStudentId: first.id,
     activeLessonId: "ar-1",
   };
+  if (track) for (const student of added) next = fillCaseType(next, student.id, track);
+  return next;
+}
+
+/** يكتب «نوع الحالة» في خطة كل مادة حين يكون فارغاً فقط؛ ما كتبته المعلمة لا يُستبدل. */
+function fillCaseType(state: AppState, studentId: string, track: TrackId): AppState {
+  let next = state;
+  for (const plan of IEP_PLANS) next = fillCaseValues(next, studentId, plan.formId, { type: TRACKS[track].caseType });
+  return next;
+}
+
+/** حالة الطالبة المسجَّلة، أو null للطالبة السابقة التي لم تُحدَّد حالتها. */
+export function trackOf(student: Pick<Student, "track">): TrackInfo | null {
+  return student.track ? TRACKS[student.track] : null;
+}
+
+/** يحدّد حالة الطالبة (أو يغيّرها) دون مسّ أي شيء كُتب في ملفها. */
+export function setStudentTrack(state: AppState, studentId: string, track: TrackId): AppState {
+  if (!state.students.some((student) => student.id === studentId)) return state;
+  const students = state.students.map((student) => (student.id === studentId ? { ...student, track } : student));
+  return fillCaseType({ ...state, students }, studentId, track);
+}
+
+function hasValue(values: Record<string, string>, fieldId: string): boolean {
+  return Object.entries(values).some(
+    ([key, value]) => (key === fieldId || key.startsWith(`${fieldId}.`)) && value.trim() !== "",
+  );
+}
+
+/** نماذج ملف الحالة الظاهرة لحالة الطالبة؛ النموذج المعبّأ يبقى ظاهراً دائماً. */
+export function trackForms(track: TrackId | undefined, caseFile: Record<string, Record<string, string>>): CaseForm[] {
+  if (!track) return CASE_FORMS;
+  const hidden = TRACKS[track].hiddenForms;
+  return CASE_FORMS.filter(
+    (form) => !hidden.includes(form.id) || Object.values(caseFile[form.id] ?? {}).some((value) => value.trim() !== ""),
+  );
+}
+
+/**
+ * حقول النموذج الرسمية مع ما تضيفه المنصة لحالة الطالبة، دون إخفاء شيء (للطباعة الموحدة).
+ * حقل إضافي كُتب فيه يبقى ولو تغيّرت الحالة.
+ */
+export function withTrackExtras(
+  track: TrackId | undefined,
+  formId: string,
+  fields: CaseField[],
+  values: Record<string, string>,
+): CaseField[] {
+  const base = isIepForm(formId) ? "iep" : formId;
+  const extras = TRACK_IDS.flatMap((id) =>
+    TRACKS[id].extraFields.filter((extra) => extra.form === base && (id === track || hasValue(values, extra.field.id))),
+  );
+  if (extras.length === 0) return fields;
+  return fields.flatMap((field) => [
+    field,
+    ...extras.filter((extra) => "id" in field && extra.after === field.id).map((extra) => extra.field),
+  ]);
+}
+
+/** حقول النموذج الظاهرة لحالة الطالبة؛ الحقل الذي فيه قيمة يبقى ظاهراً دائماً، والعنوان الذي لم يبقَ تحته حقل يُحذف. */
+export function trackFields(
+  track: TrackId | undefined,
+  formId: string,
+  fields: CaseField[],
+  values: Record<string, string>,
+): CaseField[] {
+  const all = withTrackExtras(track, formId, fields, values);
+  if (!track) return all;
+  const base = isIepForm(formId) ? "iep" : formId;
+  const hidden = TRACKS[track].hiddenFields;
+  const kept = all.filter(
+    (field) =>
+      field.kind === "heading" ||
+      field.kind === "note" ||
+      !hidden.includes(`${base}.${field.id}`) ||
+      hasValue(values, field.id),
+  );
+  return kept.filter((field, i) => {
+    if (field.kind !== "heading") return true;
+    const next = kept[i + 1];
+    return next !== undefined && next.kind !== "heading";
+  });
+}
+
+/** قائمة الاختبارات التشخيصية لحالة الطالبة؛ بلا حالة تبقى القائمة العامة. */
+export function trackTests(track: TrackId | undefined, fallback: string[]): string[] {
+  return track ? TRACKS[track].tests : fallback;
+}
+
+/**
+ * يحوّل طلب تسجيل مسبق إلى طالبة نشطة بالحالة المكتوبة في الطلب (صعوبات تعلم إن لم تُكتب): يُنشئ ملفها (أو يفتح ملف طالبة بالاسم نفسه)،
+ * ينقل اسم ولي الأمر وجواله إلى نموذج (3) إن كانا فارغين، ويؤشّر الطلب. null إن لم يكن في الطلب اسم.
+ */
+export function activateWaitlist(
+  state: AppState,
+  recordId: string,
+  idBase: string,
+  now: string,
+): { state: AppState; studentId: string } | null {
+  const record = (state.tools.records["waitlist"] ?? []).find((item) => item.id === recordId);
+  const name = (record?.values["name"] ?? "").trim().replace(/\s+/g, " ");
+  if (!record || !name) return null;
+  const linked = state.students.find((student) => student.id === record.values["student"]);
+  const sameName = state.students.find((student) => student.name === name);
+  const grade = GRADES.find((item) => item === record.values["grade"]) ?? GRADES[0];
+  // الطلبات السابقة بلا حالة كانت لصعوبات التعلم
+  const track = TRACK_IDS.find((id) => TRACKS[id].label === record.values["track"]) ?? "ld";
+  let next = state;
+  let studentId = (linked ?? sameName)?.id;
+  if (!studentId) {
+    next = addStudents(state, [name], grade, idBase, track);
+    studentId = `${idBase}-0`;
+  } else if (!(linked ?? sameName)?.track) {
+    next = setStudentTrack(state, studentId, track);
+  }
+  const contact: Record<string, string> = {};
+  if (record.values["guardian"]) contact["guardian"] = record.values["guardian"];
+  if (record.values["phone"]) contact["phone"] = record.values["phone"];
+  next = fillCaseValues(next, studentId, "assessment", contact);
+  next = saveToolRecord(
+    next,
+    "waitlist",
+    {
+      id: record.id,
+      studentId: null,
+      values: { ...record.values, status: WAITLIST_ACTIVE, student: studentId, activated: now.slice(0, 10) },
+    },
+    true,
+    now,
+  );
+  return { state: { ...next, activeStudentId: studentId }, studentId };
 }
 
 /** يستنتج اسم الطالبة وصفها من نص خطتها على الجهاز نفسه، لتُحجب هويتها قبل أي إرسال. */

@@ -314,6 +314,29 @@
   .print-only {
     display: block;
   }
+
+  /* الجداول تُطبع كاملة العرض: لا تمرير أفقي ولا حدّ أدنى للعرض ولا قص عند حافة القسم */
+  .overflow-x-auto,
+  .overflow-auto,
+  [data-takafu-section] {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+
+  [class*="min-w-["] {
+    min-width: 0 !important;
+  }
+
+  table {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: auto;
+  }
+
+  th,
+  td {
+    overflow-wrap: anywhere;
+  }
 }
 
 .report h1 {

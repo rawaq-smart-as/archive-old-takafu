@@ -20,7 +20,7 @@ import {
 } from "@/lib/masarat/logic";
 import type { AppState, Assistant, AssistantTurn, Student } from "@/lib/masarat/types";
 
-import { Section } from "./parts";
+import { Picker, Section } from "./parts";
 
 /** طلب جاهز يصل من أيقونات الدرس في ملف الطالبة: يفتح المساعدة على المادة والمهارة ويضع الطلب في خانة الكتابة. */
 export interface AiStarter {
@@ -192,18 +192,13 @@ export function AiAssistant({
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <div>
                 <Label htmlFor="ai-plan">المادة</Label>
-                <select
+                <Picker
                   id="ai-plan"
                   value={planId}
-                  onChange={(event) => setPlanId(event.target.value)}
+                  onChange={setPlanId}
                   className="mt-1 h-10 w-full rounded-md border bg-background px-3"
-                >
-                  {IEP_PLANS.map((item) => (
-                    <option key={item.formId} value={item.formId}>
-                      {item.label}
-                    </option>
-                  ))}
-                </select>
+                  options={IEP_PLANS.map((item) => ({ value: item.formId, label: item.label }))}
+                />
               </div>
               <div>
                 <Label htmlFor="ai-skill">المهارة (اختياري)</Label>

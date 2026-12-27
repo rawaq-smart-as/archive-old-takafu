@@ -1,4 +1,4 @@
-import { FolderInput } from "lucide-react";
+import { ClipboardPlus, FolderInput } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 
@@ -45,6 +45,7 @@ import {
   toCsv,
   todayIso,
   addStudents,
+  setStudentTrack,
   parseStudentNames,
   setWorkshopValue,
   workshopValues,
@@ -54,6 +55,7 @@ import {
 import { useMasarat } from "@/lib/masarat/store";
 import { SECTIONS, isSectionId } from "@/lib/masarat/tools";
 import type { SectionId } from "@/lib/masarat/tools";
+import { TRACKS, TRACK_IDS } from "@/lib/masarat/tracks";
 import { GRADES, SUBJECTS } from "@/lib/masarat/types";
 import type {
   AppState,
@@ -66,6 +68,7 @@ import type {
   LessonRecord,
   Planner,
   SubjectId,
+  TrackId,
 } from "@/lib/masarat/types";
 import { cn } from "@/lib/utils";
 
@@ -95,6 +98,7 @@ import {
 } from "./LessonContent";
 import { AgentCard, ArchiveLog, IndexCard, MeasureCards, Report, WritingNotes } from "./Progress";
 import { SectionIcon } from "./icons";
+import { Picker } from "./parts";
 import { Smartboard } from "./Smartboard";
 import { HomeCards,
   TodayTasks,
@@ -130,11 +134,12 @@ function AddStudentDialog({
   onAdd,
 }: {
   existing: string[];
-  onAdd: (names: string[], grade: Grade) => void;
+  onAdd: (names: string[], grade: Grade, track: TrackId) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [grade, setGrade] = useState<Grade>("أول متوسط");
+  const [track, setTrack] = useState<TrackId | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -163,9 +168,14 @@ function AddStudentDialog({
               );
               return;
             }
-            onAdd(names, grade);
+            if (!track) {
+              setProblem("اختاري حالة الطالبة: مسار تعليمي ميسّر أو صعوبات تعلم.");
+              return;
+            }
+            onAdd(names, grade, track);
             setProblem(null);
             setName("");
+            setTrack(null);
             setOpen(false);
           }}
         >
@@ -186,16 +196,37 @@ function AddStudentDialog({
           </div>
           <div className="space-y-2">
             <Label htmlFor="new-student-grade">الصف الدراسي</Label>
-            <select
+            <Picker
               id="new-student-grade"
               className={cn(SELECT_CLASS, "w-full")}
               value={grade}
-              onChange={(e) => setGrade(e.target.value as Grade)}
-            >
-              {GRADES.map((g) => (
-                <option key={g}>{g}</option>
+              onChange={(next) => setGrade(next as Grade)}
+              options={GRADES}
+            />
+          </div>
+          <div className="space-y-2" role="radiogroup" aria-label="حالة الطالبة">
+            <span className="text-sm font-medium">حالة الطالبة</span>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {TRACK_IDS.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={track === id}
+                  onClick={() => {
+                    setTrack(id);
+                    setProblem(null);
+                  }}
+                  className={cn(
+                    "min-w-0 rounded-xl border-2 p-3 text-start transition-colors",
+                    track === id ? "border-primary bg-primary-soft" : "border-border bg-background hover:border-primary/50",
+                  )}
+                >
+                  <span className="block font-bold">{TRACKS[id].label}</span>
+                  <span className="block text-sm leading-relaxed text-muted-foreground">{TRACKS[id].hint}</span>
+                </button>
               ))}
-            </select>
+            </div>
           </div>
           <DialogFooter>
             <Button type="button" onClick={fireSubmit}>
@@ -613,7 +644,7 @@ function Workspace({
           <div className="mt-5 flex justify-center">
             <AddStudentDialog
               existing={[]}
-              onAdd={(names, grade) => update((s) => addStudents(s, names, grade, `s-${Date.now().toString(36)}`))}
+              onAdd={(names, grade, track) => update((s) => addStudents(s, names, grade, `s-${Date.now().toString(36)}`, track))}
             />
           </div>
         </div>
@@ -806,6 +837,21 @@ function Workspace({
             </section>
           )}
 
+          {!preview && view === "home" && (
+            <button
+              type="button"
+              onClick={() => onView("waitlist")}
+              className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-2xl border-2 border-primary bg-primary-soft p-4 text-start shadow-soft transition-colors hover:bg-primary hover:text-primary-foreground"
+            >
+              <SectionIcon id="waitlist" tile />
+              <span className="min-w-0">
+                <span className="block text-lg font-extrabold leading-snug">تسجيل مسبق وقائمة الانتظار</span>
+                <span className="block text-sm leading-relaxed opacity-80">
+                  قائمة انتظار للمسار الميسّر وصعوبات التعلم بالاسم والصف وولي الأمر وحالة الطلب، ثم تحويل الطالبة إلى نشطة وفتح خطتها.
+                </span>
+              </span>
+            </button>
+          )}
           {!preview && view === "home" && <TodayTasks state={state} update={update} onView={onView} />}
           {!preview && view === "home" && <WeekSchedule state={state} update={update} onView={onView} />}
           {!preview && view === "home" && <HomeCards onView={onView} />}
@@ -820,56 +866,60 @@ function Workspace({
             </div>
           ) : !sectionInfo?.student ? null : (
             <section className="rounded-2xl border bg-card p-4 shadow-soft">
-              <div className="grid gap-3 sm:grid-cols-2 sm:items-end xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto_auto_auto]">
+              <div className="grid gap-3 sm:grid-cols-2 sm:items-end xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto_auto_auto]">
                 <div className="grid gap-1">
                   <Label htmlFor="student-select">الطالبة</Label>
-                  <select
+                  <Picker
                     id="student-select"
                     className={SELECT_CLASS}
                     value={student.id}
                     disabled={recordingBusy}
-                    onChange={(e) => {
+                    onChange={(next) => {
                       setNotice(null);
-                      update((s) => ({ ...s, activeStudentId: e.target.value }));
+                      update((s) => ({ ...s, activeStudentId: next }));
                     }}
-                  >
-                    {state.students.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
+                    options={state.students.map((s) => ({ value: s.id, label: s.name }))}
+                  />
                 </div>
                 <div className="grid gap-1">
                   <Label htmlFor="grade-select">الصف الدراسي</Label>
-                  <select
+                  <Picker
                     id="grade-select"
                     className={SELECT_CLASS}
                     value={student.grade}
-                    onChange={(e) =>
+                    onChange={(next) =>
                       update((s) => ({
                         ...s,
-                        students: s.students.map((x) =>
-                          x.id === student.id ? { ...x, grade: e.target.value as Grade } : x,
-                        ),
+                        students: s.students.map((x) => (x.id === student.id ? { ...x, grade: next as Grade } : x)),
                       }))
                     }
-                  >
-                    {GRADES.map((g) => (
-                      <option key={g}>{g}</option>
-                    ))}
-                  </select>
+                    options={GRADES}
+                  />
+                </div>
+                <div className="grid gap-1">
+                  <Label htmlFor="track-select">حالة الطالبة</Label>
+                  <Picker
+                    id="track-select"
+                    className={SELECT_CLASS}
+                    value={student.track ?? ""}
+                    onChange={(next) => {
+                      const track = TRACK_IDS.find((id) => id === next);
+                      if (track) update((s) => setStudentTrack(s, student.id, track));
+                    }}
+                    options={TRACK_IDS.map((id) => ({ value: id, label: TRACKS[id].label }))}
+                    {...(student.track ? {} : { placeholder: "لم تُحدَّد بعد" })}
+                  />
                 </div>
                 <AddStudentDialog
                   existing={state.students.map((s) => s.name)}
-                  onAdd={(names, grade) => {
+                  onAdd={(names, grade, track) => {
                     const idBase = `s-${Date.now().toString(36)}`;
                     setNotice(
                       names.length === 1
                         ? `أُضيفت «${names[0]}» وفُتح ملفها.`
                         : `أُضيفت ${names.length} طالبات؛ اختاري أي واحدة من قائمة «الطالبة».`,
                     );
-                    update((s) => addStudents(s, names, grade, idBase));
+                    update((s) => addStudents(s, names, grade, idBase, track));
                   }}
                 />
                 {iepReader && (
@@ -890,6 +940,18 @@ function Workspace({
                     setNotice(message);
                   }}
                 />
+              </div>
+              <div className="mt-3 grid gap-2 rounded-xl bg-primary-soft p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                <p className="min-w-0 text-sm leading-relaxed">
+                  <span className="font-bold">
+                    {student.track ? `حالة ${student.name}: ${TRACKS[student.track].label}.` : `لم تُحدَّد حالة ${student.name} بعد؛ تظهر لها كل النماذج.`}
+                  </span>{" "}
+                  {student.track ? TRACKS[student.track].hint : "اختاريها من قائمة «حالة الطالبة» لتتكيّف الأدلة والاختبارات والحقول معها."}
+                </p>
+                <Button className="h-11 gap-2" onClick={() => onView("waitlist")}>
+                  <ClipboardPlus aria-hidden="true" />
+                  تسجيل مسبق — قائمة الانتظار
+                </Button>
               </div>
               <p className="mt-2 text-sm text-muted-foreground">
                 في القائمة{" "}

@@ -7,7 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { Lesson, Student } from "@/lib/masarat/types";
 import { matchedSteps } from "@/lib/masarat/logic";
 
-import { Section } from "./parts";
+import { Picker, Section } from "./parts";
 
 /** Presentation-only activities. No scores, student records or network calls. */
 function ShortText({ text }: { text: string }) {
@@ -106,9 +106,7 @@ export function LessonWorkshop({ lesson, values, onChange, disabled = false, onE
             {[...lesson.steps].reverse().map((step, reverseIndex) => {
               const index = lesson.steps.length - reverseIndex - 1;
               return <div key={index} className="space-y-1 rounded-xl border p-2"><Label htmlFor={`match-${lesson.id}-${index}`}>{step}</Label>
-                <select id={`match-${lesson.id}-${index}`} value={matches[String(index)] ?? ""} className="h-11 w-full rounded-lg border bg-background px-2" onChange={e => { setMatches(previous => ({ ...previous, [String(index)]: e.target.value })); setShowMatches(false); }}>
-                  <option value="">اختاري رقم الخطوة</option>{lesson.steps.map((_, n) => <option key={n} value={n + 1}>الخطوة {n + 1}</option>)}
-                </select>
+                <Picker id={`match-${lesson.id}-${index}`} value={matches[String(index)] ?? ""} className="h-11 w-full rounded-lg border bg-background px-2" placeholder="اختاري رقم الخطوة" onChange={value => { setMatches(previous => ({ ...previous, [String(index)]: value })); setShowMatches(false); }} options={lesson.steps.map((_, n) => ({ value: String(n + 1), label: `الخطوة ${n + 1}` }))} />
               </div>;
             })}
             <Button type="button" onClick={() => setShowMatches(true)}>تحققي من المطابقة</Button>

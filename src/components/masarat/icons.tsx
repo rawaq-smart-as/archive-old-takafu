@@ -1,5 +1,6 @@
 import {
   Archive,
+  ClipboardPlus,
   ArrowRightLeft,
   Award,
   BadgeCheck,
@@ -150,6 +151,7 @@ export const TONE_TILE = TONES;
 const ICONS: Record<string, [LucideIcon, Tone]> = {
   home: [Home, "teal"],
   students: [GraduationCap, "teal"],
+  waitlist: [ClipboardPlus, "green"],
   "student-file": [FolderOpen, "blue"],
   plans: [FileText, "blue"],
   iep: [ClipboardList, "violet"],

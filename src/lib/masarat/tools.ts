@@ -12,6 +12,7 @@ const GRADE_NAMES = ["أول متوسط", "ثاني متوسط", "ثالث مت�
 export type SectionId =
   | "home"
   | "students"
+  | "waitlist"
   | "plans"
   | "iep"
   | "sessions"
@@ -53,6 +54,7 @@ export interface SectionInfo {
 export const SECTIONS: SectionInfo[] = [
   { id: "home", label: "الرئيسية", icon: "🏠", hint: "", student: false },
   { id: "students", label: "الطالبات", icon: "👩‍🎓", hint: "إضافة الطالبات واختيار ملف كل واحدة", student: true },
+  { id: "waitlist", label: "قائمة الانتظار", icon: "📋", hint: "تسجيل مسبق لطالبات المسار الميسّر وصعوبات التعلم، ثم تحويل الطالبة إلى نشطة وفتح خطتها", student: false },
   { id: "student-file", label: "ملف الطالبة", icon: "🗂️", hint: "ملف مستقل للطالبة: خطة كل مادة وملفاتها وجدولها وسجل متابعتها", student: true },
   { id: "plans", label: "الخطط", icon: "✨", hint: "خطة التدخل وملف الخطط ومسار الاعتماد", student: true },
   { id: "iep", label: "الخطة الفردية", icon: "🧩", hint: "خمس خطوات تعبّئ البرنامج التربوي الفردي لكل طالبة", student: true },
@@ -200,7 +202,8 @@ export interface RecordTool {
     | "transfer"
     | "tasks"
     | "events"
-    | "reinforce";
+    | "reinforce"
+    | "waitlist";
   title: string;
   icon: string;
   intro: string;
@@ -224,7 +227,32 @@ export interface RecordTool {
   quizField?: string;
 }
 
+/** حالات طلب التسجيل المسبق؛ الأخيرة تُكتب تلقائياً عند تحويل الطالبة إلى نشطة. */
+export const WAITLIST_ACTIVE = "حُوّلت إلى طالبة نشطة";
+export const WAITLIST_STATUSES = ["قيد الانتظار", "تم التواصل مع ولي الأمر", "مقبولة", "معتذرة", WAITLIST_ACTIVE];
+
 export const RECORD_TOOLS: RecordTool[] = [
+  {
+    id: "waitlist",
+    title: "قائمة الانتظار والتسجيل المسبق",
+    icon: "📋",
+    intro:
+      "تسجيل مسبق لطالبة ستلتحق بالمسار الميسّر أو ببرنامج صعوبات التعلم: اسمها وصفها وحالتها وولي أمرها وحالة طلبها. عند قبولها اضغطي «تحويل إلى طالبة نشطة» فيُنشأ ملفها وتُفتح خطتها الفردية.",
+    addLabel: "تسجيل مسبق",
+    titleFields: ["name", "grade"],
+    perStudent: false,
+    keepHistory: true,
+    fields: [
+      { id: "name", label: "اسم الطالبة", kind: "text" },
+      { id: "grade", label: "الصف", kind: "select", options: GRADE_NAMES },
+      { id: "track", label: "حالة الطالبة", kind: "select", options: ["مسار تعليمي ميسّر", "صعوبات تعلم"] },
+      { id: "guardian", label: "اسم ولي الأمر", kind: "text" },
+      { id: "phone", label: "جوال ولي الأمر", kind: "text" },
+      { id: "date", label: "تاريخ الطلب", kind: "date" },
+      { id: "status", label: "حالة الطلب", kind: "select", options: WAITLIST_STATUSES },
+      { id: "notes", label: "ملاحظات", kind: "textarea" },
+    ],
+  },
   {
     id: "sessions",
     title: "سجل الحصص المنفذة",

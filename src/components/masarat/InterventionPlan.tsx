@@ -21,7 +21,7 @@ import type {
 } from "@/lib/masarat/types";
 
 import { Attachments } from "./Attachments";
-import { Section } from "./parts";
+import { Picker, Section } from "./parts";
 
 const SELECT_CLASS =
   "h-11 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-base font-medium";
@@ -192,18 +192,13 @@ export function InterventionPlanCard({
       <div className="grid gap-3 md:grid-cols-2">
         <div className="grid min-w-0 gap-1">
           <Label htmlFor="plan-subject">المادة</Label>
-          <select
+          <Picker
             id="plan-subject"
             className={SELECT_CLASS}
             value={input.subject}
-            onChange={(e) => setInput({ subject: e.target.value as SubjectId })}
-          >
-            {(Object.keys(SUBJECTS) as SubjectId[]).map((id) => (
-              <option key={id} value={id}>
-                {SUBJECTS[id].name}
-              </option>
-            ))}
-          </select>
+            onChange={(next) => setInput({ subject: next as SubjectId })}
+            options={(Object.keys(SUBJECTS) as SubjectId[]).map((id) => ({ value: id, label: SUBJECTS[id].name }))}
+          />
         </div>
         <div className="grid min-w-0 gap-1">
           <Label htmlFor="plan-skill">المهارة المستهدفة</Label>
