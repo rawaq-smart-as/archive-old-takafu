@@ -14,6 +14,108 @@ export type Database = {
   }
   public: {
     Tables: {
+      invitations: {
+        Row: {
+          created_at: string
+          created_by: string
+          email: string | null
+          expires_at: string
+          id: string
+          note: string
+          status: string
+          student_ref: string | null
+          teacher_id: string | null
+          tenant_id: string
+          token: string
+          type: Database["public"]["Enums"]["app_role"]
+          used_at: string | null
+          used_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by: string
+          email?: string | null
+          expires_at: string
+          id?: string
+          note?: string
+          status?: string
+          student_ref?: string | null
+          teacher_id?: string | null
+          tenant_id: string
+          token?: string
+          type: Database["public"]["Enums"]["app_role"]
+          used_at?: string | null
+          used_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          email?: string | null
+          expires_at?: string
+          id?: string
+          note?: string
+          status?: string
+          student_ref?: string | null
+          teacher_id?: string | null
+          tenant_id?: string
+          token?: string
+          type?: Database["public"]["Enums"]["app_role"]
+          used_at?: string | null
+          used_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invitations_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      students: {
+        Row: {
+          created_at: string
+          grade: string
+          id: string
+          name: string
+          student_ref: string
+          teacher_id: string
+          tenant_id: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          grade?: string
+          id?: string
+          name: string
+          student_ref: string
+          teacher_id?: string
+          tenant_id?: string
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          grade?: string
+          id?: string
+          name?: string
+          student_ref?: string
+          teacher_id?: string
+          tenant_id?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "students_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       teacher_backups: {
         Row: {
           files: number
@@ -21,6 +123,7 @@ export type Database = {
           saved_at: string
           state: NonNullable<Json>
           students: number
+          tenant_id: string | null
           user_id: string
         }
         ComputedFields: never
@@ -30,6 +133,7 @@ export type Database = {
           saved_at?: string
           state: NonNullable<Json>
           students?: number
+          tenant_id?: string | null
           user_id?: string
         }
         Update: {
@@ -38,7 +142,69 @@ export type Database = {
           saved_at?: string
           state?: NonNullable<Json>
           students?: number
+          tenant_id?: string | null
           user_id?: string
+        }
+        Relationships: []
+      }
+      tenant_members: {
+        Row: {
+          created_at: string
+          full_name: string
+          role: Database["public"]["Enums"]["app_role"]
+          student_ref: string | null
+          teacher_id: string | null
+          tenant_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          full_name?: string
+          role: Database["public"]["Enums"]["app_role"]
+          student_ref?: string | null
+          teacher_id?: string | null
+          tenant_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          full_name?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          student_ref?: string | null
+          teacher_id?: string | null
+          tenant_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tenant_members_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tenants: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          name: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by: string
+          id?: string
+          name: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          name?: string
         }
         Relationships: []
       }
@@ -47,10 +213,74 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      accept_invitation: {
+        Args: { _full_name: string; _token: string }
+        Returns: Database["public"]["Enums"]["app_role"]
+      }
+      create_invitation: {
+        Args: {
+          _days: number
+          _email: string
+          _note: string
+          _student_ref: string
+          _type: Database["public"]["Enums"]["app_role"]
+        }
+        Returns: {
+          created_at: string
+          created_by: string
+          email: string | null
+          expires_at: string
+          id: string
+          note: string
+          status: string
+          student_ref: string | null
+          teacher_id: string | null
+          tenant_id: string
+          token: string
+          type: Database["public"]["Enums"]["app_role"]
+          used_at: string | null
+          used_by: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "invitations"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      create_tenant: {
+        Args: { _full_name: string; _name: string }
+        Returns: string
+      }
+      invitation_preview: {
+        Args: { _token: string }
+        Returns: {
+          state: string
+          tenant_name: string
+          type: Database["public"]["Enums"]["app_role"]
+        }[]
+      }
+      my_role: {
+        Args: Record<PropertyKey, never>
+        Returns: Database["public"]["Enums"]["app_role"]
+      }
+      my_tenant_id: { Args: Record<PropertyKey, never>; Returns: string }
+      revoke_invitation: { Args: { _id: string }; Returns: undefined }
+      student_lessons: { Args: Record<PropertyKey, never>; Returns: Json }
+      tenant_teacher_copies: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          files: number
+          full_name: string
+          saved_at: string
+          students: number
+          teacher_id: string
+        }[]
+      }
+      tenant_teacher_state: { Args: { _teacher: string }; Returns: Json }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "admin" | "supervisor" | "teacher" | "student"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -177,6 +407,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["admin", "supervisor", "teacher", "student"],
+    },
   },
 } as const

@@ -8,6 +8,27 @@
       "when": 1797112431872,
       "tag": "0000_teacher_cloud_backups",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798360265896,
+      "tag": "0001_tenants_invitations_isolation",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798360309053,
+      "tag": "0002_isolation_selfcheck",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798360579738,
+      "tag": "0003_students_and_invitation_email",
+      "breakpoints": true
     }
   ]
 }
