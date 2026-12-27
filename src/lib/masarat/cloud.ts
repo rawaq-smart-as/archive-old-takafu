@@ -142,11 +142,7 @@ export function useCloud(): CloudApi {
             done += 1;
             onProgress(done, files.length);
           }
-          if (missing > 0)
-            return {
-              error: `لم تُحفظ نسخة ناقصة: ${missing} ملف غير موجود في حسابكِ. أعيدي إرفاقه ثم أعيدي المحاولة.`,
-              missing,
-            };
+          // ملف ناقص لا يمنع حفظ ما كتبته المعلمة: تُحفظ الحالة ويُبلَّغ عن الناقص ليُعاد إرفاقه
           if ((await currentUserId()) !== userId)
             return { error: "تغيّر الحساب؛ أُوقف الحفظ لحماية بياناتكِ.", missing };
           const { error } = await supabase.from("teacher_backups").insert({

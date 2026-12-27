@@ -8,6 +8,7 @@ import {
   saveToolRecord,
   setCaseValue,
   setStudentTrack,
+  studentPath,
   toolRecords,
   trackFields,
   trackForms,
@@ -121,5 +122,28 @@ describe("قائمة انتظار صعوبات التعلم", () => {
   it("طلب بلا اسم لا يتحول", () => {
     const state = saveToolRecord(defaultState(), "waitlist", { id: "w2", studentId: null, values: { guardian: "ولي" } }, true, "t");
     expect(activateWaitlist(state, "w2", "n", "t")).toBeNull();
+  });
+});
+
+describe("مسار الطالبة: المهارات ثم الأهداف ثم توزيع الأسابيع ثم الجدول الأسبوعي", () => {
+  const rec = (id: string, values: Record<string, string>) => ({ id, studentId: null, values, updatedAt: "t", history: [] });
+  const student = { id: "s1", name: "نورة", grade: "ثاني متوسط" as const };
+
+  it("طالبة جديدة: الخطوات الأربع بالترتيب والتالية هي المهارات", () => {
+    const steps = studentPath(student, {}, [], [], "grid");
+    expect(steps.map((step) => step.id)).toEqual(["skills", "goals", "weeks", "timetable"]);
+    expect(steps.map((step) => step.next)).toEqual([true, false, false, false]);
+  });
+
+  it("تُحسب مهارات وأسابيع صفها فقط، وأهداف وجدول خططها في المادتين", () => {
+    const steps = studentPath(
+      student,
+      { iep: { "goals.0.0": "تقرأ", "goals.0.1": "2026", "goals.1.0": "تكتب", "grid.0.2": "لغتي" }, "iep-math": { "goals.0.0": "تجمع", "grid.1.3": "رياضيات", "grid.2.3": " " } },
+      [rec("c1", { grade: "ثاني متوسط", skill: "أ" }), rec("c2", { grade: "أول متوسط", skill: "ب" })],
+      [rec("d1", { grade: "ثالث متوسط", week: "الأسبوع 1" })],
+      "grid",
+    );
+    expect(steps.map((step) => step.count)).toEqual([1, 3, 0, 2]);
+    expect(steps.find((step) => step.next)?.id).toBe("weeks");
   });
 });

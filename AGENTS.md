@@ -31,7 +31,7 @@ use the editor.
 
 ## Project rules
 - Platform logic (scores, index, archiving, diacritics, CSV) is pure code in `src/lib/masarat/logic.ts` with tests in `src/test/masarat-logic.test.ts`; components only call it. Why: these are the owner's rules and must stay testable.
-- App data is held in memory by `src/lib/masarat/store.ts` and loaded from/saved to Lovable Cloud after sign-in; no localStorage or IndexedDB. Why: the owner chose mandatory sign-in and database-only persistence.
+- App data is held in memory by `src/lib/masarat/store.ts` and loaded from/saved to Lovable Cloud after sign-in; device storage is never written with app data. `deviceRescue.ts` only reads the pre-Cloud localStorage/IndexedDB copy so `DeviceRescue.tsx` can offer moving it into the account via `mergeDeviceState` (additive, account wins). Why: the owner chose database-only persistence, and data left on her device must not be lost.
 - PDF export is `window.print()` of the `#masarat-report` element styled in `src/styles.css`; Word export reuses the same element. Why: browser PDF libraries break Arabic letter shaping.
 - Archive entries are immutable snapshots. A session counts as achieved on `achievementDate` (report date, else the preparation-file date); the per-subject follow-up log (`followUpBySkill`, CompletedLessons) derives from sessions, never stored. Why: the teacher ruled the preparation date is the achievement date.
 - The standalone HTML build is retired; do not recreate `scripts/build-standalone.mjs` or `public/downloads/masarat.html`. Why: the owner chose mandatory sign-in and Cloud-only data.

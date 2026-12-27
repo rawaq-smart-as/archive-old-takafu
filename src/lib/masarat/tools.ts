@@ -403,7 +403,7 @@ export const RECORD_TOOLS: RecordTool[] = [
     quizField: "questions",
     fields: [
       { id: "subject", label: "المادة", kind: "select", options: SUBJECT_NAMES },
-      { id: "grade", label: "الصف", kind: "select", options: ["أول متوسط", "ثالث متوسط", "ثاني متوسط"] },
+      { id: "grade", label: "الصف", kind: "select", options: GRADE_NAMES },
       {
         id: "week",
         label: "الأسبوع",

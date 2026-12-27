@@ -48,14 +48,14 @@ it("restores only files referenced by the selected backup, excluding old cloud f
   expect("files" in restored && restored.files.map((file) => file.id)).toEqual(["referenced"]);
   expect(progress).toHaveBeenLastCalledWith(1, 1);
 });
-it("does not make an incomplete backup the latest when an attachment is missing", async () => {
+it("still saves what the teacher entered when an attachment is missing, and reports it", async () => {
   const state = defaultState();
   state.attachments = { "s-demo": { iep: [{ id: "missing", name: "plan.pdf", size: 3, addedAt: "now" }] } };
   const { result } = renderHook(useCloud);
   await waitFor(() => expect(result.current.ready).toBe(true));
   const saved = await result.current.save(state, () => undefined);
-  expect(saved.missing).toBe(1); expect(saved.error).not.toBeNull();
-  expect(mocks.insert).not.toHaveBeenCalled();
+  expect(saved.missing).toBe(1); expect(saved.error).toBeNull();
+  expect(mocks.insert).toHaveBeenCalledOnce();
 });
 it("blocks writing when the active account has changed", async () => {
   const { result } = renderHook(useCloud);

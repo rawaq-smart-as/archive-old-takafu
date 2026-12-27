@@ -72,18 +72,29 @@ export function AutoCloudSave({ state, update, cloud, onStorage, onReady }: {
       void api.current.save(state, () => undefined).then((result) => {
         if (!mounted.current || api.current.email !== email) return;
         if (result.error) { setPhase("error"); setNote(result.error); }
-        else { saved.current = key; setPhase("ready"); setNote("حُفظت الخطط والحصص والتقدم والملفات تلقائياً في حسابكِ."); }
+        else { saved.current = key; setPhase("ready"); setNote(result.missing ? `حُفظت بياناتكِ في حسابكِ، لكن ${result.missing} ملف مرفق غير موجود في الحساب؛ أعيدي إرفاقه.` : "حُفظت الخطط والحصص والتقدم والملفات تلقائياً في حسابكِ."); }
       }).catch(() => {
         if (mounted.current && api.current.email === email) { setPhase("error"); setNote("تعذّر الحفظ في حسابكِ. أعيدي المحاولة."); }
       }).finally(() => { if (mounted.current) setWriting(false); });
-    }, 1200);
+    }, 600);
     return () => { clearTimeout(timer); };
   }, [state, email, accountReady, phase, writing]);
+
+  // تغيير لم يُحفظ بعد: يسأل المتصفح قبل إغلاق الصفحة أو تحديثها حتى لا يضيع
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (checked.current === null || checked.current !== email) return;
+      if (saved.current === cloudStateKey(current.current)) return;
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => { window.removeEventListener("beforeunload", warn); };
+  }, [email]);
 
   if (!accountReady) return <p role="status" className="no-print border-b bg-muted px-4 py-2 text-sm">جارٍ التحقق من حسابكِ…</p>;
   if (!email) return <p role="status" className="no-print border-b bg-muted px-4 py-2 text-sm">الدخول مطلوب لاستخدام المنصة وحفظ بياناتكِ.</p>;
   return (
-    <div className="no-print flex flex-wrap items-center justify-between gap-2 border-b bg-muted px-4 py-2 text-sm">
+    <div className="no-print flex flex-wrap items-center justify-between gap-2 border-b bg-muted px-4 py-2 text-sm md:ms-52">
       <p role={phase === "error" ? "alert" : "status"}>{note}</p>
       {phase === "error" && <Button size="sm" variant="outline" onClick={() => setRetry((n) => n + 1)}>إعادة المحاولة</Button>}
       <Button size="sm" variant="outline" onClick={onStorage}>التخزين والسحابة</Button>

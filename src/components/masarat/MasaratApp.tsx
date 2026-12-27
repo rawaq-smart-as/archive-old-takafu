@@ -4,6 +4,7 @@ import type { MouseEvent as ReactMouseEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { AutoCloudSave } from "./AutoCloudSave";
+import { DeviceRescue } from "./DeviceRescue";
 import {
   Dialog,
   DialogContent,
@@ -26,6 +27,7 @@ import {
   addAttachment,
   addPlanEntry,
   applyStudentFile,
+  studentPath,
   attachmentsOf,
   removeAttachment,
   archiveLesson,
@@ -74,7 +76,7 @@ import { cn } from "@/lib/utils";
 
 import { OrderGameCard, QuizGame } from "./Games";
 import { CaseFile, CaseReport } from "./CaseFile";
-import { IEP_PLANS } from "@/lib/masarat/caseForms";
+import { IEP_GRID_ID, IEP_PLANS } from "@/lib/masarat/caseForms";
 import { StudentPlans } from "./StudentPlans";
 import type { AiStarter } from "./Assistant";
 import { FollowSheetReport } from "./FollowSheets";
@@ -527,6 +529,7 @@ export function MasaratApp({
   return (
     <>
       <AutoCloudSave state={state} update={update} cloud={cloud} onStorage={() => openSection("storage")} onReady={() => setCloudReady(true)} />
+      {cloudReady && cloud.email && <DeviceRescue state={state} update={update} email={cloud.email} />}
       {cloudReady ? (
         <Workspace
           state={state}
@@ -1039,6 +1042,16 @@ function Workspace({
               }}
               onPrint={(formId) => exportCase([formId], "pdf")}
               onLink={onView}
+              path={studentPath(student, caseData, state.tools.records["curriculum"] ?? [], state.tools.records["distribution"] ?? [], IEP_GRID_ID)}
+              onStep={(id) => {
+                if (id === "skills") onView("curriculum");
+                else if (id === "weeks") onView("distribution");
+                else {
+                  setIepPlan(IEP_PLANS[0]?.formId ?? "iep");
+                  setIepStep(id === "goals" ? "goals" : "schedule");
+                  onView("iep");
+                }
+              }}
             />
           )}
 

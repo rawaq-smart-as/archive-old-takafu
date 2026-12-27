@@ -1262,6 +1262,56 @@ export function studentTimetable(
   );
 }
 
+/** عدد صفوف الأهداف قصيرة المدى التي كُتب فيها شيء في خطة مادة. */
+export function filledGoalRows(values: Record<string, string>): number {
+  const rows = new Set<string>();
+  for (const [key, value] of Object.entries(values)) {
+    const match = /^goals\.(\d+)\./.exec(key);
+    if (match?.[1] && value.trim()) rows.add(match[1]);
+  }
+  return rows.size;
+}
+
+export type PathStepId = "skills" | "goals" | "weeks" | "timetable";
+
+export interface PathStep {
+  id: PathStepId;
+  count: number;
+  /** أول خطوة لم يُدخل فيها شيء بعد: هي الخطوة التالية للمعلمة */
+  next: boolean;
+}
+
+/**
+ * مسار الطالبة بالترتيب: مهارات صفها في «المنهج»، ثم أهداف خططها، ثم أسابيع صفها في «التوزيع»،
+ * ثم خانات جدولها الأسبوعي في خططها. يُشتق مما أدخلته المعلمة ولا يُخزَّن.
+ */
+export function studentPath(
+  student: Student,
+  caseFile: Record<string, Record<string, string>>,
+  curriculum: readonly ToolRecord[],
+  distribution: readonly ToolRecord[],
+  gridId: string,
+): PathStep[] {
+  const sameGrade = (records: readonly ToolRecord[]) =>
+    records.filter((record) => record.values["grade"] === student.grade).length;
+  const plans = IEP_PLANS.map((plan) => caseFile[plan.formId] ?? {});
+  const counts: [PathStepId, number][] = [
+    ["skills", sameGrade(curriculum)],
+    ["goals", plans.reduce((sum, values) => sum + filledGoalRows(values), 0)],
+    ["weeks", sameGrade(distribution)],
+    [
+      "timetable",
+      plans.reduce(
+        (sum, values) =>
+          sum + Object.entries(values).filter(([key, value]) => key.startsWith(`${gridId}.`) && value.trim()).length,
+        0,
+      ),
+    ],
+  ];
+  const nextId = counts.find(([, count]) => count === 0)?.[0];
+  return counts.map(([id, count]) => ({ id, count, next: id === nextId }));
+}
+
 export interface TeacherSlot {
   studentId: string;
   name: string;
@@ -1465,6 +1515,49 @@ export function allAttachments(state: AppState): Attachment[] {
     }
   }
   return [...seen.values()];
+}
+
+function hasId(value: unknown): value is { id: string } {
+  return isRecord(value) && typeof value["id"] === "string";
+}
+
+/** دمج إضافي: ما في الأول يبقى كما هو، وما ينقصه يُؤخذ من الثاني؛ القوائم ذات المعرّفات تُجمع دون تكرار. */
+function mergeAdditive(primary: unknown, secondary: unknown): unknown {
+  if (isRecord(primary) && isRecord(secondary)) {
+    const out: Record<string, unknown> = { ...secondary };
+    for (const [key, value] of Object.entries(primary)) out[key] = key in secondary ? mergeAdditive(value, secondary[key]) : value;
+    return out;
+  }
+  if (Array.isArray(primary) && Array.isArray(secondary)) {
+    if (primary.length === 0) return secondary;
+    if (!primary.every(hasId) || !secondary.every(hasId)) return primary;
+    const extra = new Map(secondary.map((item) => [item.id, item]));
+    const merged = primary.map((item) => {
+      const other = extra.get(item.id);
+      extra.delete(item.id);
+      return other ? mergeAdditive(item, other) : item;
+    });
+    return [...merged, ...extra.values()];
+  }
+  return primary === null || primary === undefined || primary === "" ? secondary : primary;
+}
+
+const DEMO_STUDENT_ID = "s-demo";
+
+/**
+ * يضم بيانات كانت محفوظة على الجهاز (قبل الحفظ في الحساب) إلى بيانات الحساب دون حذف أو استبدال:
+ * ما في الحساب يبقى كما هو، وكل طالبة أو خطة أو حصة أو ملف ناقص يُضاف من الجهاز.
+ */
+export function mergeDeviceState(account: AppState, device: AppState): AppState {
+  const untouchedDemo =
+    !account.students.some((student) => student.id === DEMO_STUDENT_ID) &&
+    !device.caseFiles[DEMO_STUDENT_ID] &&
+    !device.attachments[DEMO_STUDENT_ID] &&
+    !device.plans[DEMO_STUDENT_ID];
+  const source = untouchedDemo ? { ...device, students: device.students.filter((student) => student.id !== DEMO_STUDENT_ID) } : device;
+  const merged = mergeAdditive(account, source) as AppState;
+  const active = merged.students.some((student) => student.id === merged.activeStudentId) ? merged.activeStudentId : (merged.students[0]?.id ?? null);
+  return { ...merged, activeStudentId: active };
 }
 
 export const BACKUP_APP = "masarat-backup";

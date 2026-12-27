@@ -64,6 +64,7 @@ import {
   addAttachment,
   addPlanEntry,
   applyStudentFile,
+  mergeDeviceState,
   parseStudentFile,
   attachmentsOf,
   pdfProblem,
@@ -813,5 +814,30 @@ describe("حفظ الورشة والتقويم والحضور المتكامل",
     const record = emptyRecord("2026-12-24");
     expect(assessmentSummary(record).strength).toBe("لم يكتمل القياس للحكم على التقدم.");
     expect(assessmentSummary({ ...record, pre: { oral: 40, written: 60 }, post: { oral: 70, written: 90 } }).strength).toBe("تقدم بمقدار 30 درجة عن القياس القبلي.");
+  });
+});
+
+describe("نقل بيانات الجهاز إلى الحساب", () => {
+  it("يضيف الناقص من الجهاز ولا يحذف ولا يستبدل ما في الحساب", () => {
+    let account = addStudents(defaultState(), ["سما"], "أول متوسط", "a");
+    account = setCaseValue(account, "a-0", "iep", "longGoal", "هدف الحساب");
+    let device = addStudents(defaultState(), ["سما", "ريم"], "أول متوسط", "a");
+    device = setCaseValue(device, "a-0", "iep", "longGoal", "هدف الجهاز");
+    device = setCaseValue(device, "a-0", "iep", "needs", "احتياج من الجهاز");
+    device = setCaseValue(device, "a-1", "iep-math", "longGoal", "هدف ريم");
+    device = addAttachment(device, "a-1", "iep", { id: "f1", name: "خطة.pdf", size: 10, addedAt: "t" });
+    device = saveToolRecord(device, "sessions", { id: "r1", studentId: "a-1", values: { lesson: "التاء" } }, false, "t");
+    const merged = mergeDeviceState(account, device);
+    expect(merged.students.map((student) => student.name)).toEqual(["سما", "ريم"]);
+    expect(caseValues(merged, "a-0", "iep")).toEqual({ longGoal: "هدف الحساب", needs: "احتياج من الجهاز" });
+    expect(caseValues(merged, "a-1", "iep-math")).toEqual({ longGoal: "هدف ريم" });
+    expect(allAttachments(merged).map((file) => file.id)).toEqual(["f1"]);
+    expect(merged.tools.records["sessions"]).toHaveLength(1);
+    expect(mergeDeviceState(merged, device)).toEqual(merged);
+  });
+
+  it("لا ينقل الطالبة التجريبية الفارغة القديمة", () => {
+    const device = { ...defaultState(), students: [{ id: "s-demo", name: "طالبة تجريبية", grade: "أول متوسط" as const }, { id: "s2", name: "ريم", grade: "أول متوسط" as const }] };
+    expect(mergeDeviceState(defaultState(), device).students.map((student) => student.id)).toEqual(["s2"]);
   });
 });
