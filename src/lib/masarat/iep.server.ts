@@ -1,7 +1,7 @@
 import { streamResponse } from "@lovable.dev/ai-gateway";
 import { z } from "zod";
 
-import { MODEL_TIMEOUT_MS, gatewayFailure } from "./gateway.server";
+import { gatewayFailure } from "./gateway.server";
 import type { IepExtractionResult, IepSuggestion } from "./types";
 
 const text = { type: "string" } as const;
@@ -59,7 +59,9 @@ const IEP_JSON_SCHEMA = {
   },
 };
 
-const member = z.object({ name: z.string().max(1000), role: z.string().max(1000) });
+const member = z.object({ name: z.string(), role: z.string() });
+/** صفوف زائدة عن خانات النموذج تُقص ولا تُفشل القراءة كلها. */
+const upTo = <T extends z.ZodTypeAny>(item: T, limit: number) => z.array(item).transform((rows) => rows.slice(0, limit));
 const suggestionSchema = z.object({
   birth: z.string(),
   year: z.string(),
@@ -80,21 +82,19 @@ const suggestionSchema = z.object({
   adaptHomework: z.string(),
   adaptExams: z.string(),
   notes: z.string(),
-  team: z.array(member).max(7),
-  schedule: z.array(z.object({ day: z.string(), periods: z.string() })).max(5),
-  tests: z.array(z.object({ name: z.string(), type: z.string(), results: z.string() })).max(5),
-  goals: z
-    .array(
+  team: upTo(member, 7),
+  schedule: upTo(z.object({ day: z.string(), periods: z.string() }), 5),
+  tests: upTo(z.object({ name: z.string(), type: z.string(), results: z.string() }), 5),
+  goals: upTo(
       z.object({
         short: z.string(),
         instructional: z.string(),
         start: z.string(),
         end: z.string(),
       }),
-    )
-    .max(12),
-  support: z
-    .array(
+    12,
+  ),
+  support: upTo(
       z.object({
         type: z.string(),
         longGoal: z.string(),
@@ -103,18 +103,17 @@ const suggestionSchema = z.object({
         end: z.string(),
         responsible: z.string(),
       }),
-    )
-    .max(6),
-  consult: z
-    .array(
+    6,
+  ),
+  consult: upTo(
       z.object({
         date: z.string(),
         audience: z.string(),
         activity: z.string(),
         outcomes: z.string(),
       }),
-    )
-    .max(3),
+    3,
+  ),
 });
 
 const INSTRUCTIONS = `أنتِ وكيلة ذكية لترتيب البرامج التربوية الفردية لمعلمة صعوبات التعلم في المرحلة المتوسطة.
@@ -150,7 +149,6 @@ export async function extractIepFromText(redactedText: string): Promise<IepExtra
           },
         },
       },
-      { signal: AbortSignal.timeout(MODEL_TIMEOUT_MS) },
     );
     let output = "";
     let refused = false;
@@ -163,14 +161,26 @@ export async function extractIepFromText(redactedText: string): Promise<IepExtra
         ok: false,
         error: "اعتذر النموذج عن قراءة هذا الملف. يمكنك استيراد ملف الطالبة الجاهز بدلاً منه.",
       };
-    const suggestion: IepSuggestion = suggestionSchema.parse(JSON.parse(output));
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(output);
+    } catch {
+      console.error("IEP extraction returned incomplete JSON", output.length);
+      return { ok: false, error: "وصل ردّ الوكيل ناقصاً فلم يُضف شيء إلى النموذج. أعيدي المحاولة." };
+    }
+    const checked = suggestionSchema.safeParse(parsed);
+    if (!checked.success) {
+      console.error("IEP extraction shape mismatch", checked.error.issues.slice(0, 5));
+      return { ok: false, error: "ردّ الوكيل لم يطابق حقول النموذج فلم يُضف شيء. أعيدي المحاولة." };
+    }
+    const suggestion: IepSuggestion = checked.data;
     return { ok: true, suggestion };
   } catch (error) {
     return {
       ok: false,
       error: gatewayFailure("IEP extraction", error, {
         payment: "انتهى رصيد الذكاء الاصطناعي. أضيفي رصيداً ثم أعيدي المحاولة.",
-        fallback: "تعذّرت قراءة الخطة الآن. لم يتغير شيء في النموذج؛ حاولي مرة أخرى بعد قليل.",
+        fallback: "تعذّر على الوكيل ترتيب الخطة: خدمة الذكاء الاصطناعي لم تُكمل الطلب. لم يتغير شيء في النموذج؛ حاولي مرة أخرى بعد قليل.",
       }),
     };
   }

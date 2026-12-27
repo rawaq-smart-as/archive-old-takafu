@@ -748,6 +748,66 @@ export function repairPdfArabic(text: string): string {
   return text.replace(/(^|[^\u0621-\u064A])([وفبك]?)اال(?=[\u0621-\u064A])/gm, "$1$2الا");
 }
 
+/** حد النص الذي يُرسل للوكيل في المرة الواحدة، وأقصى عدد أجزاء للملف الطويل. */
+export const PLAN_PART_CHARS = 18_000;
+export const PLAN_MAX_PARTS = 8;
+
+/** يقسّم نص خطة طويل إلى أجزاء عند حدود الفقرات والأسطر حتى يُقرأ كل جزء في طلب قصير. */
+export function splitPlanText(text: string, size: number = PLAN_PART_CHARS): string[] {
+  const parts: string[] = [];
+  let rest = text.trim();
+  while (rest.length > size) {
+    const window = rest.slice(0, size);
+    const cut = [window.lastIndexOf("\n\n"), window.lastIndexOf("\n"), window.lastIndexOf(" ")].find((index) => index > size / 2);
+    const at = cut ?? size;
+    parts.push(rest.slice(0, at).trim());
+    rest = rest.slice(at).trim();
+  }
+  if (rest) parts.push(rest);
+  return parts;
+}
+
+const IEP_ROW_LIMITS = { team: 7, schedule: 5, tests: 5, goals: 12, support: 6, consult: 3 } as const;
+const IEP_LINE_FIELDS = new Set(["strengths", "needs", "notes", "history"]);
+
+/** يجمع ما استخرجه الوكيل من أجزاء الملف: أول قيمة للحقل المفرد، وجمع الأسطر والصفوف دون تكرار. */
+export function mergeIepSuggestions(parts: readonly IepSuggestion[]): IepSuggestion | null {
+  const [first, ...others] = parts;
+  if (!first) return null;
+  const merged = JSON.parse(JSON.stringify(first)) as IepSuggestion;
+  const target = merged as unknown as Record<string, unknown>;
+  for (const part of others) {
+    for (const [key, value] of Object.entries(part)) {
+      const current = target[key];
+      if (typeof value === "string" && typeof current === "string") {
+        if (IEP_LINE_FIELDS.has(key)) {
+          const lines = [...current.split("\n"), ...value.split("\n")].map((line) => line.trim()).filter(Boolean);
+          target[key] = [...new Set(lines)].join("\n");
+        } else if (!current.trim()) target[key] = value;
+      } else if (Array.isArray(value) && Array.isArray(current)) {
+        const seen = new Set(current.map((row) => JSON.stringify(row)));
+        for (const row of value) {
+          const id = JSON.stringify(row);
+          if (!seen.has(id)) {
+            seen.add(id);
+            current.push(row);
+          }
+        }
+      }
+    }
+  }
+  for (const [key, limit] of Object.entries(IEP_ROW_LIMITS)) {
+    const rows = target[key];
+    if (Array.isArray(rows)) target[key] = rows.slice(0, limit);
+  }
+  return merged;
+}
+
+/** حجم الملف بصيغة مقروءة للرسائل. */
+export function fileSizeLabel(bytes: number): string {
+  return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} ميغابايت` : `${Math.max(1, Math.round(bytes / 1024))} كيلوبايت`;
+}
+
 /** يحجب اسم الطالبة وأرقام الهوية والتواصل قبل إرسال نص الخطة إلى النموذج. */
 export function redactStudentIdentifiers(text: string, studentName: string): string {
   let clean = text

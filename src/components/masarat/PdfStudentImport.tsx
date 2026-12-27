@@ -16,17 +16,19 @@ import { saveFile } from "@/lib/masarat/files";
 import {
   iepPlanOfSubject,
   MAX_PDF_MB,
+  fileSizeLabel,
   applyStudentFile,
   guessStudentIdentity,
   iepSuggestionValues,
   pdfProblem,
   redactStudentIdentifiers,
 } from "@/lib/masarat/logic";
+import { readPdf } from "@/lib/masarat/pdfRead";
 import { GRADES } from "@/lib/masarat/types";
 import type { AppState, Grade, IepReader, IepSuggestion } from "@/lib/masarat/types";
 
 import { Picker } from "./parts";
-import { extractPdfText, fieldLabel } from "./SmartIepImport";
+import { fieldLabel, pdfReadMessage, readPlanInParts } from "./SmartIepImport";
 
 type Step = "pdf" | "name" | "ai" | "review";
 
@@ -75,15 +77,10 @@ export function PdfStudentImport({
       setStep("name");
       return;
     }
-    if (redacted.length > 60_000) {
-      setError("نص الخطة طويل جداً للقراءة الذكية. أضيفي الطالبة من «+ طالبة» وعبّئي الحقول يدوياً.");
-      setStep("name");
-      return;
-    }
     setError(null);
     setStep("ai");
     try {
-      const result = await reader(redacted);
+      const result = await readPlanInParts(reader, redacted, () => undefined);
       if (!result.ok) {
         setError(result.error);
         setStep("name");
@@ -107,17 +104,20 @@ export function PdfStudentImport({
     setName("");
     setStep("name");
     if (problem) {
-      setError(problem === "type" ? "اختاري ملف PDF." : `الملف أكبر من ${MAX_PDF_MB} ميغابايت.`);
+      setError(problem === "type" ? "هذا ليس ملف PDF. اختاري ملفاً بصيغة PDF." : `حجم الملف ${fileSizeLabel(source.size)} وهو أكبر من الحد المسموح (${MAX_PDF_MB} ميغابايت). صغّريه أو قسّميه ثم أعيدي المحاولة.`);
       return;
     }
     setError(null);
     setStep("pdf");
     let plan: string;
+    let scanned = false;
     try {
-      plan = await extractPdfText(source);
+      const result = await readPdf(source);
+      plan = result.text;
+      scanned = result.ocrPages > 0;
     } catch (cause) {
       console.error("student PDF text extraction failed", cause);
-      setError("تعذّر قراءة نص هذا الملف. إن كان صوراً ممسوحة ضوئياً فأضيفي الطالبة من «+ طالبة» وعبّئي الحقول يدوياً.");
+      setError(pdfReadMessage(cause));
       setStep("name");
       return;
     }
@@ -126,8 +126,12 @@ export function PdfStudentImport({
     setName(guess.name);
     if (guess.grade) setGrade(guess.grade);
     // الاسم يُعرف على الجهاز أولاً ليُحجب؛ إن لم يظهر في الملف تكتبه المعلمة قبل أي إرسال.
-    if (guess.name) await organise(plan, guess.name, source, guess.grade ?? grade);
-    else setStep("name");
+    // الملف الممسوح ضوئياً قد يُقرأ اسمه خطأً، فتؤكده المعلمة بنفسها قبل الإرسال.
+    if (guess.name && !scanned) await organise(plan, guess.name, source, guess.grade ?? grade);
+    else {
+      if (scanned) setError("الملف ممسوح ضوئياً وقُرئ قراءةً ضوئية على جهازكِ. تأكدي من اسم الطالبة كما هو مكتوب في الملف ثم تابعي.");
+      setStep("name");
+    }
   };
 
   useEffect(() => {

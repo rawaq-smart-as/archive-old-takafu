@@ -8,12 +8,17 @@ import {
   iepPlanOfSubject,
   keptCaseValues,
   MAX_PDF_MB,
+  PLAN_MAX_PARTS,
+  fileSizeLabel,
   iepSuggestionValues,
+  mergeIepSuggestions,
   pdfProblem,
   redactStudentIdentifiers,
-  repairPdfArabic,
+  splitPlanText,
 } from "@/lib/masarat/logic";
-import type { Attachment, IepReader, Student } from "@/lib/masarat/types";
+import { MAX_OCR_PAGES, MAX_PDF_PAGES, PdfReadError, readPdf } from "@/lib/masarat/pdfRead";
+import type { PdfReadFailure } from "@/lib/masarat/pdfRead";
+import type { Attachment, IepExtractionResult, IepReader, IepSuggestion, Student } from "@/lib/masarat/types";
 
 const IEP = CASE_FORMS.find((form) => form.id === "iep");
 
@@ -33,38 +38,39 @@ export function fieldLabel(key: string): string {
   return key;
 }
 
-/** يستخرج النص محلياً من PDF؛ لا يغادر الجهاز سوى النص بعد حجب اسم الطالبة وهويتها. */
-export async function extractPdfText(file: File): Promise<string> {
-  const [{ getDocument, GlobalWorkerOptions }, workerModule] = await Promise.all([
-    import("pdfjs-dist"),
-    import("pdfjs-dist/build/pdf.worker.min.mjs?raw"),
-  ]);
-  const workerUrl = URL.createObjectURL(
-    new Blob([workerModule.default], { type: "text/javascript" }),
-  );
-  GlobalWorkerOptions.workerSrc = workerUrl;
-  let loadingTask: import("pdfjs-dist").PDFDocumentLoadingTask | null = null;
-  try {
-    loadingTask = getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
-    const document = await loadingTask.promise;
-    if (document.numPages > 40) throw new Error("too-many-pages");
-    const pages: string[] = [];
-    for (let number = 1; number <= document.numPages; number += 1) {
-      const page = await document.getPage(number);
-      const content = await page.getTextContent();
-      let text = "";
-      for (const item of content.items) {
-        if (!("str" in item)) continue;
-        text += item.str;
-        text += item.hasEOL ? "\n" : " ";
-      }
-      pages.push(text);
-    }
-    return repairPdfArabic(pages.join("\n\n"));
-  } finally {
-    if (loadingTask) await loadingTask.destroy();
-    URL.revokeObjectURL(workerUrl);
+const READ_FAILURES: Record<PdfReadFailure, string> = {
+  encrypted: "الملف محمي بكلمة مرور فلا يمكن قراءته. احفظي نسخة منه بلا كلمة مرور ثم أعيدي المحاولة.",
+  "too-many-pages": `الملف أكثر من ${MAX_PDF_PAGES} صفحة. قسّميه إلى ملفات أصغر ثم اقرئي كل ملف.`,
+  "too-many-scanned": `الملف ممسوح ضوئياً وفيه أكثر من ${MAX_OCR_PAGES} صفحة مصوّرة. قسّميه إلى ملفات أصغر ثم اقرئي كل ملف.`,
+  "ocr-unavailable": "الملف ممسوح ضوئياً (صور بلا نص)، وتعذّر تحميل القراءة الضوئية الآن. تأكدي من الإنترنت ثم أعيدي المحاولة.",
+  damaged: "تعذّر فتح الملف: قد يكون تالفاً أو ليس PDF صحيحاً. أعيدي حفظه أو تصديره ثم حاولي.",
+};
+
+/** رسالة مفصلة لسبب تعذّر قراءة ملف PDF على الجهاز. */
+export function pdfReadMessage(cause: unknown): string {
+  return cause instanceof PdfReadError ? READ_FAILURES[cause.reason] : READ_FAILURES.damaged;
+}
+
+/** يرسل نص الخطة للوكيل جزءاً جزءاً ثم يجمع النتائج؛ الملف القصير طلب واحد. */
+export async function readPlanInParts(
+  reader: IepReader,
+  redacted: string,
+  onProgress: (note: string) => void,
+): Promise<IepExtractionResult> {
+  const parts = splitPlanText(redacted).filter((part) => part.length >= 100);
+  if (parts.length === 0) return { ok: false, error: "لم أجد نصاً كافياً في الملف ليقرأه الوكيل." };
+  if (parts.length > PLAN_MAX_PARTS)
+    return { ok: false, error: `نص الملف طويل جداً (${parts.length} جزءاً). قسّمي الملف إلى ملفات أصغر ثم اقرئي كل ملف.` };
+  const found: IepSuggestion[] = [];
+  for (const [index, part] of parts.entries()) {
+    onProgress(parts.length > 1 ? `جارٍ ترتيب الخطة… الجزء ${index + 1} من ${parts.length}` : "جارٍ ترتيب الخطة…");
+    const result = await reader(part);
+    if (!result.ok)
+      return parts.length > 1 ? { ok: false, error: `${result.error} (توقفت القراءة عند الجزء ${index + 1} من ${parts.length}.)` } : result;
+    found.push(result.suggestion);
   }
+  const suggestion = mergeIepSuggestions(found);
+  return suggestion ? { ok: true, suggestion } : { ok: false, error: "لم يجد الوكيل حقولاً في الملف." };
 }
 
 export function SmartIepImport({
@@ -97,49 +103,33 @@ export function SmartIepImport({
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [fileName, setFileName] = useState("");
+  const [progress, setProgress] = useState("");
+  /** نص ملف ممسوح ضوئياً بانتظار مراجعة المعلمة قبل إرساله للوكيل */
+  const [scan, setScan] = useState<{ text: string; name: string; attachmentId: string | undefined; pages: number } | null>(null);
   const [added, setAdded] = useState<{
     values: Record<string, string>;
     kept: Record<string, string>;
     planId: string;
   } | null>(null);
 
-  const read = async (file: File, attachmentId?: string) => {
-    const problem = pdfProblem(file);
-    if (problem) {
-      setError(problem === "type" ? "اختاري ملف PDF." : `الملف أكبر من ${MAX_PDF_MB} ميغابايت.`);
+  /** يرسل النص (بعد الحجب) للوكيل ويضيف الخطة؛ يُستدعى مباشرة للملف النصي، وبعد مراجعة المعلمة للملف الممسوح. */
+  const organise = async (text: string, name: string, attachmentId?: string) => {
+    const redacted = redactStudentIdentifiers(text, student.name).trim();
+    if (redacted.length < 100) {
+      setError("لم أجد نصاً كافياً في الملف (أقل من مئة حرف). تأكدي أنه ملف الخطة، أو عبّئي الحقول يدوياً.");
       return;
     }
-    setBusy("pdf");
-    setError(null);
-    setMessage(null);
-    setAdded(null);
+    setBusy("ai");
+    setProgress("جارٍ ترتيب الخطة…");
     try {
-      let text: string;
-      try {
-        text = await extractPdfText(file);
-      } catch (cause) {
-        console.error("IEP PDF text extraction failed", cause);
-        setError("تعذّر قراءة نص هذا الملف. إن كان صوراً ممسوحة ضوئياً فاستخدمي ملف الطالبة الجاهز أو عبّئي الحقول يدوياً.");
-        return;
-      }
-      const redacted = redactStudentIdentifiers(text, student.name).trim();
-      if (redacted.length < 100) {
-        setError("لم أجد نصاً كافياً في ملف PDF. جرّبي نسخة نصية أو استخدمي ملف الطالبة الجاهز.");
-        return;
-      }
-      if (redacted.length > 60_000) {
-        setError("نص الخطة طويل جداً للقراءة الذكية. استخدمي ملف الطالبة الجاهز أو عبّئي الحقول يدوياً.");
-        return;
-      }
-      setBusy("ai");
-      const result = await reader(redacted);
+      const result = await readPlanInParts(reader, redacted, setProgress);
       if (!result.ok) {
         setError(result.error);
         return;
       }
       const values = iepSuggestionValues(result.suggestion, student.name);
       if (Object.keys(values).length === 0) {
-        setError("لم يجد الوكيل حقولاً واضحة لنموذج البرنامج التربوي الفردي.");
+        setError("قرأ الوكيل الملف لكنه لم يجد فيه حقولاً من نموذج البرنامج التربوي الفردي. تأكدي أنه ملف الخطة.");
         return;
       }
       // تُضاف مباشرة إلى خطة مادة الملف دون خطوة إذن؛ ما كتبته المعلمة من قبل يبقى كما هو.
@@ -147,13 +137,52 @@ export function SmartIepImport({
       const kept = keptCaseValues(caseFile[planId] ?? {}, values);
       onApply(planId, values, "fill");
       if (attachmentId) onRead?.(attachmentId);
-      setFileName(file.name);
+      setFileName(name);
       setAdded({ values, kept, planId });
-    } catch {
-      setError("تعذّر الاتصال بالوكيل. تأكدي من الإنترنت ثم أعيدي المحاولة.");
+      setScan(null);
+    } catch (cause) {
+      console.error("IEP agent call failed", cause);
+      setError("تعذّر الوصول إلى الوكيل: انقطع الاتصال أو انتهت جلسة الدخول. تأكدي من الإنترنت ثم أعيدي المحاولة.");
     } finally {
       setBusy(null);
+      setProgress("");
     }
+  };
+
+  const read = async (file: File, attachmentId?: string) => {
+    setError(null);
+    setMessage(null);
+    setAdded(null);
+    setScan(null);
+    const problem = pdfProblem(file);
+    if (problem) {
+      setError(
+        problem === "type"
+          ? "هذا ليس ملف PDF. اختاري ملفاً بصيغة PDF."
+          : `حجم الملف ${fileSizeLabel(file.size)} وهو أكبر من الحد المسموح (${MAX_PDF_MB} ميغابايت). صغّريه أو قسّميه ثم أعيدي المحاولة.`,
+      );
+      return;
+    }
+    setBusy("pdf");
+    setProgress("جارٍ قراءة PDF…");
+    let result: Awaited<ReturnType<typeof readPdf>>;
+    try {
+      result = await readPdf(file, setProgress);
+    } catch (cause) {
+      console.error("IEP PDF text extraction failed", cause);
+      setError(pdfReadMessage(cause));
+      setBusy(null);
+      setProgress("");
+      return;
+    }
+    if (result.ocrPages > 0) {
+      // القراءة الضوئية قد تخطئ في كتابة الاسم فلا يُحجب؛ تراجع المعلمة النص قبل إرساله.
+      setScan({ text: redactStudentIdentifiers(result.text, student.name).trim(), name: file.name, attachmentId, pages: result.ocrPages });
+      setBusy(null);
+      setProgress("");
+      return;
+    }
+    await organise(result.text, file.name, attachmentId);
   };
 
   const planName = (id: string) => IEP_PLANS.find((plan) => plan.formId === id)?.label ?? "";
@@ -234,6 +263,32 @@ export function SmartIepImport({
       )}
       {attached.length > 0 && unread.length === 0 && (
         <p className="mt-3 text-sm text-muted-foreground">كل الملفات المرفقة لهذه الطالبة قرأها الوكيل وأضاف خططها.</p>
+      )}
+      {busy !== null && progress && <p role="status" className="mt-3 text-sm font-bold text-primary">{progress}</p>}
+      {scan && (
+        <div className="mt-3 rounded-xl border bg-background p-3">
+          <p className="font-bold">
+            «<bdi>{scan.name}</bdi>» ملف ممسوح ضوئياً: قُرئت {scan.pages} صفحة مصوّرة قراءةً ضوئية على جهازكِ.
+          </p>
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+            القراءة الضوئية قد تخطئ في بعض الكلمات. راجعي النص وصحّحي ما يلزم، واحذفي اسم الطالبة إن ظهر فيه، ثم أرسليه للوكيل.
+          </p>
+          <label htmlFor="scan-text" className="mt-2 block text-sm font-bold">النص المقروء من الصور</label>
+          <textarea
+            id="scan-text"
+            dir="rtl"
+            className="mt-1 h-56 w-full rounded-lg border bg-background p-2 text-sm leading-relaxed"
+            value={scan.text}
+            onChange={(event) => setScan({ ...scan, text: event.target.value })}
+          />
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button disabled={busy !== null} onClick={() => void organise(scan.text, scan.name, scan.attachmentId)}>
+              <Sparkles aria-hidden="true" />
+              أرسلي النص للوكيل
+            </Button>
+            <Button variant="outline" disabled={busy !== null} onClick={() => setScan(null)}>إلغاء</Button>
+          </div>
+        </div>
       )}
       {error && <p role="alert" className="mt-3 text-sm font-bold text-destructive">{error}</p>}
       {message && <p role="status" className="mt-3 text-sm font-bold text-primary">{message}</p>}

@@ -64,6 +64,8 @@ import {
   addAttachment,
   addPlanEntry,
   applyStudentFile,
+  mergeIepSuggestions,
+  splitPlanText,
   mergeDeviceState,
   parseStudentFile,
   attachmentsOf,
@@ -839,5 +841,35 @@ describe("نقل بيانات الجهاز إلى الحساب", () => {
   it("لا ينقل الطالبة التجريبية الفارغة القديمة", () => {
     const device = { ...defaultState(), students: [{ id: "s-demo", name: "طالبة تجريبية", grade: "أول متوسط" as const }, { id: "s2", name: "ريم", grade: "أول متوسط" as const }] };
     expect(mergeDeviceState(defaultState(), device).students.map((student) => student.id)).toEqual(["s2"]);
+  });
+});
+
+describe("قراءة خطة PDF طويلة على أجزاء", () => {
+  const blank: IepSuggestion = {
+    birth: "", year: "", term: "", evalDate: "", reEvalDate: "", editDate: "", type: "", history: "", periods: "", teaching: "",
+    place: "", subject: "", strengths: "", needs: "", longGoal: "", adaptCurriculum: "", adaptHomework: "", adaptExams: "", notes: "",
+    team: [], schedule: [], tests: [], goals: [], support: [], consult: [],
+  };
+  const goal = (n: number) => ({ short: `هدف ${n}`, instructional: "", start: "", end: "" });
+
+  it("يقسّم النص الطويل عند حدود الأسطر دون ضياع كلمة، ويترك القصير جزءاً واحداً", () => {
+    expect(splitPlanText("خطة قصيرة", 100)).toEqual(["خطة قصيرة"]);
+    const text = Array.from({ length: 40 }, (_, i) => `سطر رقم ${i} من الخطة`).join("\n");
+    const parts = splitPlanText(text, 200);
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts.every((part) => part.length <= 200)).toBe(true);
+    expect(parts.join("\n")).toBe(text);
+  });
+
+  it("يجمع نتائج الأجزاء: أول قيمة للحقل، وجمع الأسطر والأهداف دون تكرار وبحد خانات النموذج", () => {
+    const merged = mergeIepSuggestions([
+      { ...blank, year: "1448", strengths: "تقرأ الحروف", goals: [goal(1), goal(2)] },
+      { ...blank, year: "1449", subject: "الرياضيات", strengths: "تقرأ الحروف\nتكتب اسمها", goals: [goal(2), ...Array.from({ length: 12 }, (_, i) => goal(i + 3))] },
+    ]);
+    expect(merged?.year).toBe("1448");
+    expect(merged?.subject).toBe("الرياضيات");
+    expect(merged?.strengths).toBe("تقرأ الحروف\nتكتب اسمها");
+    expect(merged?.goals.map((row) => row.short)).toEqual(Array.from({ length: 12 }, (_, i) => `هدف ${i + 1}`));
+    expect(mergeIepSuggestions([])).toBeNull();
   });
 });
