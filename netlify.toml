@@ -1,0 +1,8 @@
+# استضافة Netlify. التطبيق ليس صفحات ثابتة: فيه خادم (عرض الصفحات ودوال الذكاء الاصطناعي)،
+# وNitro يختار إعداد Netlify تلقائياً عند البناء هناك، فلا تُضاف قاعدة تحويل إلى /index.html.
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"

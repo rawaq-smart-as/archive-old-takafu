@@ -54,3 +54,4 @@ use the editor.
 - Tenants and invitations: `src/lib/masarat/AGENTS.md`.
 - Student status (`Student.track`: `yaseer` | `ld`) adapts guides, tests, forms and fields from data in `src/lib/masarat/tracks.ts` through `trackForms`/`trackFields`/`trackTests`; a filled field or form is never hidden, and no track shows everything. The LD waitlist is the `waitlist` record tool, activated by `activateWaitlist`. Why: the teacher edits the adaptation lists, and nothing she wrote may disappear.
 - Dropdowns use `Picker` (`parts.tsx`, Radix Select in a portal, RTL), never a native `<select>`. Why: the teacher asked that lists open whole above sections, dialogs and tables.
+- External hosting (Vercel/Netlify) builds the same SSR app; Nitro auto-selects the host preset. Never add an SPA rewrite to `/index.html` (`vercel.json`, Netlify `[[redirects]]`) or a Vite `base`. Why: the app has no `index.html` and its server functions would stop working.
