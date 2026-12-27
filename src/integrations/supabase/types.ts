@@ -389,6 +389,76 @@ export type Database = {
           },
         ]
       }
+      review_comments: {
+        Row: {
+          body: string
+          created_at: string
+          id: string
+          link_id: string
+          owner_id: string
+          reviewer: string
+          section: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          created_at?: string
+          id?: string
+          link_id: string
+          owner_id: string
+          reviewer: string
+          section?: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          link_id?: string
+          owner_id?: string
+          reviewer?: string
+          section?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "review_comments_link_id_fkey"
+            columns: ["link_id"]
+            isOneToOne: false
+            referencedRelation: "review_links"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      review_links: {
+        Row: {
+          created_at: string
+          expires_at: string
+          id: string
+          note: string
+          owner_id: string
+          status: string
+          token: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          expires_at: string
+          id?: string
+          note?: string
+          owner_id: string
+          status?: string
+          token: string
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string
+          id?: string
+          note?: string
+          owner_id?: string
+          status?: string
+          token?: string
+        }
+        Relationships: []
+      }
       student_plans: {
         Row: {
           created_at: string
@@ -592,6 +662,15 @@ export type Database = {
         Args: { _full_name: string; _token: string }
         Returns: Database["public"]["Enums"]["app_role"]
       }
+      add_review_comment: {
+        Args: {
+          _body: string
+          _reviewer: string
+          _section: string
+          _token: string
+        }
+        Returns: undefined
+      }
       create_invitation: {
         Args: {
           _days: number
@@ -623,6 +702,24 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      create_review_link: {
+        Args: { _days: number; _note: string }
+        Returns: {
+          created_at: string
+          expires_at: string
+          id: string
+          note: string
+          owner_id: string
+          status: string
+          token: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "review_links"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       create_tenant: {
         Args: { _full_name: string; _name: string }
         Returns: string
@@ -640,7 +737,9 @@ export type Database = {
         Returns: Database["public"]["Enums"]["app_role"]
       }
       my_tenant_id: { Args: Record<PropertyKey, never>; Returns: string }
+      review_state: { Args: { _token: string }; Returns: Json }
       revoke_invitation: { Args: { _id: string }; Returns: undefined }
+      revoke_review_link: { Args: { _id: string }; Returns: undefined }
       student_lessons: { Args: Record<PropertyKey, never>; Returns: Json }
       tenant_teacher_copies: {
         Args: Record<PropertyKey, never>

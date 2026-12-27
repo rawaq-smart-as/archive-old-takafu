@@ -108,3 +108,76 @@ export interface TeamApi {
   myStudents: () => Promise<Student[]>;
   studentLessons: () => Promise<Lesson[]>;
 }
+
+/** رابط التقييم: تعرض به المعلمة منصتها كاملة للإدارة والإشراف للاطلاع والتعليق دون حساب. */
+export type ReviewLinkState = "active" | "expired" | "revoked";
+
+export const REVIEW_STATE_LABEL: Record<ReviewLinkState, string> = {
+  active: "فعّال",
+  expired: "منتهٍ",
+  revoked: "موقوف",
+};
+
+export const REVIEW_DAYS = [3, 7, 14, 30];
+export const REVIEW_NAME_MAX = 80;
+export const REVIEW_COMMENT_MAX = 2000;
+
+export interface ReviewLink {
+  id: string;
+  token: string;
+  note: string;
+  status: "active" | "revoked";
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface ReviewComment {
+  id: string;
+  linkId: string;
+  reviewer: string;
+  section: string;
+  body: string;
+  createdAt: string;
+}
+
+/** الرابط الفعّال الذي مضى موعده يُعرض منتهياً. */
+export function reviewLinkState(status: "active" | "revoked", expiresAt: string, now: Date): ReviewLinkState {
+  return status === "active" && new Date(expiresAt).getTime() <= now.getTime() ? "expired" : status;
+}
+
+export function reviewLink(origin: string, token: string): string {
+  return `${origin}/review/${token}`;
+}
+
+/** التعليق يحتاج اسماً ونصاً ضمن الحدود؛ يعيد رسالة الخطأ أو null. */
+export function reviewCommentProblem(reviewer: string, body: string): string | null {
+  const name = reviewer.trim();
+  const text = body.trim();
+  if (!name) return "اكتبي اسمكِ أو صفتكِ أولاً.";
+  if (name.length > REVIEW_NAME_MAX) return `الاسم طويل (حتى ${REVIEW_NAME_MAX} حرفاً).`;
+  if (!text) return "اكتبي التعليق أولاً.";
+  if (text.length > REVIEW_COMMENT_MAX) return `التعليق طويل (حتى ${REVIEW_COMMENT_MAX} حرف).`;
+  return null;
+}
+
+export function reviewError(message: string): string {
+  if (/review_closed/.test(message)) return "انتهت مدة رابط التقييم أو أوقفته صاحبته.";
+  if (/review_full/.test(message)) return "اكتمل عدد التعليقات المسموح على هذا الرابط.";
+  if (/bad_comment/.test(message)) return "اكتبي اسمكِ والتعليق ضمن الطول المسموح.";
+  if (/bad_days/.test(message)) return "اختاري مدة بين يوم و30 يوماً.";
+  return teamError(message);
+}
+
+/** ما تحتاجه صفحة الرابط العامة: قراءة النسخة وإضافة تعليق فقط. */
+export interface ReviewApi {
+  load: (token: string) => Promise<AppState | null>;
+  comment: (token: string, reviewer: string, section: string, body: string) => Promise<string | null>;
+}
+
+/** ما تحتاجه صاحبة الحساب لإدارة روابط التقييم وقراءة التعليقات. */
+export interface ReviewOwnerApi {
+  links: () => Promise<ReviewLink[]>;
+  create: (days: number, note: string) => Promise<ReviewLink | { error: string }>;
+  revoke: (id: string) => Promise<string | null>;
+  comments: () => Promise<ReviewComment[]>;
+}

@@ -8,8 +8,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { attendanceRows } from "@/lib/masarat/logic";
 import {
+  REVIEW_DAYS,
+  REVIEW_STATE_LABEL,
   ROLE_LABEL,
   STATE_LABEL,
+  reviewLink,
+  reviewLinkState,
   invitableTypes,
   inviteLink,
   inviteState,
@@ -19,6 +23,9 @@ import type {
   InvitePreview,
   InviteType,
   Membership,
+  ReviewComment,
+  ReviewLink,
+  ReviewOwnerApi,
   TeacherCopy,
   TeamApi,
   TeamRole,
@@ -426,6 +433,139 @@ function StudentHome({ api }: { api: TeamApi }) {
   );
 }
 
+/** رابط التقييم: المنصة كاملة للإدارة والإشراف للاطلاع والتعليق دون حساب، بمدة وبإيقاف متى شاءت صاحبته. */
+function ReviewLinks({ review }: { review: ReviewOwnerApi }) {
+  const [list, setList] = useState<ReviewLink[] | null>(null);
+  const [comments, setComments] = useState<ReviewComment[]>([]);
+  const [days, setDays] = useState(7);
+  const [linkNote, setLinkNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ kind: "ok" | "bad"; text: string } | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    void review.links().then((rows) => live && setList(rows)).catch(() => live && setNote({ kind: "bad", text: "تعذّر تحميل روابط التقييم. أعيدي فتح الصفحة." }));
+    void review.comments().then((rows) => live && setComments(rows)).catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [review]);
+
+  const create = async () => {
+    setBusy(true);
+    setNote(null);
+    const result = await review.create(days, linkNote.trim());
+    setBusy(false);
+    if ("error" in result) {
+      setNote({ kind: "bad", text: result.error });
+      return;
+    }
+    setList((rows) => [result, ...(rows ?? [])]);
+    setLinkNote("");
+    setNote({ kind: "ok", text: "أُنشئ رابط التقييم؛ انسخيه وأرسليه للإدارة والإشراف." });
+  };
+
+  const copy = async (token: string) => {
+    try {
+      await navigator.clipboard.writeText(reviewLink(window.location.origin, token));
+      setNote({ kind: "ok", text: "نُسخ رابط التقييم." });
+    } catch {
+      setNote({ kind: "bad", text: "تعذّر النسخ. انسخي الرابط الظاهر يدوياً." });
+    }
+  };
+
+  const revoke = async (id: string) => {
+    const error = await review.revoke(id);
+    if (error) {
+      setNote({ kind: "bad", text: error });
+      return;
+    }
+    setList((rows) => (rows ?? []).map((row) => (row.id === id ? { ...row, status: "revoked" } : row)));
+    setNote({ kind: "ok", text: "أُوقف الرابط ولم يعد يعرض شيئاً." });
+  };
+
+  const now = new Date();
+  return (
+    <Section icon="🔗" title="رابط تقييم المنصة للإدارة والإشراف">
+      <div className="space-y-4">
+        <p className="rounded-xl border bg-card p-3 text-sm">
+          من يفتح هذا الرابط يرى منصتكِ كاملة كما حُفظت آخر مرة، ومنها أسماء الطالبات وخططهن، دون حساب ودون أي قدرة على التعديل، ويستطيع ترك تعليق لكِ.
+          الرابط يمكن إعادة إرساله، فأرسليه لمن تثقين بها فقط، وأوقفيه من هنا فور انتهاء التقييم.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <Label htmlFor="review-days">مدة صلاحية الرابط</Label>
+            <Picker id="review-days" className={FIELD} value={String(days)} onChange={(next) => setDays(Number(next))} options={REVIEW_DAYS.map((count) => ({ value: String(count), label: `${count} ${count <= 10 ? "أيام" : "يوماً"}` }))} />
+          </div>
+          <div>
+            <Label htmlFor="review-note">ملاحظة لكِ (مثل: إدارة المدرسة)</Label>
+            <Input id="review-note" value={linkNote} maxLength={200} onChange={(e) => setLinkNote(e.target.value)} className="mt-1" />
+          </div>
+        </div>
+        <Button type="button" disabled={busy} onClick={() => void create()}>توليد رابط تقييم</Button>
+        {note && <Note kind={note.kind}>{note.text}</Note>}
+        {list === null ? (
+          <p className="text-sm text-muted-foreground">جارٍ تحميل روابط التقييم…</p>
+        ) : list.length === 0 ? (
+          <p className="text-sm text-muted-foreground">لا توجد روابط تقييم بعد.</p>
+        ) : (
+          <ul className="space-y-2" aria-label="روابط التقييم">
+            {list.map((row) => {
+              const state = reviewLinkState(row.status, row.expiresAt, now);
+              return (
+                <li key={row.id} className="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-xl border bg-card p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                  <div className="min-w-0 space-y-1">
+                    <p className="font-bold">
+                      رابط تقييم
+                      {row.note && <span className="font-normal text-muted-foreground"> — {row.note}</span>}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      الحالة: <strong>{REVIEW_STATE_LABEL[state]}</strong> · ينتهي {day(row.expiresAt)}
+                    </p>
+                    {state === "active" && (
+                      <p dir="ltr" className="truncate text-xs text-muted-foreground">{reviewLink(window.location.origin, row.token)}</p>
+                    )}
+                  </div>
+                  {state === "active" && (
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="button" size="sm" variant="outline" className="gap-1" onClick={() => void copy(row.token)}>
+                        <Copy className="size-4" aria-hidden="true" />
+                        نسخ الرابط
+                      </Button>
+                      <Button type="button" size="sm" variant="outline" className="gap-1" onClick={() => void revoke(row.id)}>
+                        <XCircle className="size-4" aria-hidden="true" />
+                        إيقاف
+                      </Button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <div className="space-y-2">
+          <h3 className="font-bold">تعليقات المقيّمات</h3>
+          {comments.length === 0 ? (
+            <p className="text-sm text-muted-foreground">لا توجد تعليقات بعد.</p>
+          ) : (
+            <ul className="space-y-2" aria-label="تعليقات المقيّمات">
+              {comments.map((row) => (
+                <li key={row.id} className="rounded-xl border bg-card p-3 text-sm">
+                  <p className="font-bold">
+                    {row.reviewer}
+                    <span className="font-normal text-muted-foreground"> · {row.section || "المنصة"} · {day(row.createdAt)}</span>
+                  </p>
+                  <p className="mt-1 whitespace-pre-wrap">{row.body}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </Section>
+  );
+}
+
 function useMembership(api: TeamApi): { member: Membership | null | undefined; failed: boolean; reload: () => void } {
   const [member, setMember] = useState<Membership | null | undefined>(undefined);
   const [failed, setFailed] = useState(false);
@@ -473,7 +613,7 @@ function Identity({ api, member }: { api: TeamApi; member: Membership | null }) 
 }
 
 /** صفحة «الجهة والدعوات»: تعرض لكل دور ما يحق له فقط. */
-export function TeamPage({ api }: { api: TeamApi }) {
+export function TeamPage({ api, review }: { api: TeamApi; review?: ReviewOwnerApi }) {
   const { member, failed, reload } = useMembership(api);
   const [name, setName] = useState("");
   const [fullName, setFullName] = useState("");
@@ -530,6 +670,7 @@ export function TeamPage({ api }: { api: TeamApi }) {
             {error && <Note kind="bad">{error}</Note>}
           </div>
         </Section>
+        {review && <ReviewLinks review={review} />}
       </Shell>
     );
   return (
@@ -543,6 +684,7 @@ export function TeamPage({ api }: { api: TeamApi }) {
             طالباتكِ ودروسكِ وتقاريركِ خاصة بحسابكِ وحدكِ؛ لا تراها معلمة أخرى، وتطّلع عليها مشرفة جهتكِ فقط دون تعديل.
           </p>
           <InvitationsManager api={api} role={member.role} />
+          {review && <ReviewLinks review={review} />}
         </>
       )}
     </Shell>

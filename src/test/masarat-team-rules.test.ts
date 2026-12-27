@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { canEdit, invitableTypes, inviteLink, inviteState, teamError, validToken } from "@/lib/masarat/teamRules";
+import { canEdit, invitableTypes, inviteLink, inviteState, reviewCommentProblem, reviewLink, reviewLinkState, teamError, validToken } from "@/lib/masarat/teamRules";
 
 describe("قواعد الجهات والدعوات", () => {
   const now = new Date("2026-12-27T10:00:00Z");
@@ -41,5 +41,26 @@ describe("قواعد الجهات والدعوات", () => {
 
   it("الدعوة المستخدمة تعطي رسالة واضحة", () => {
     expect(teamError("invite_used")).toBe("هذه الدعوة استُخدمت من قبل. اطلبي رابطاً جديداً.");
+  });
+});
+
+describe("رابط تقييم المنصة", () => {
+  const now = new Date("2026-12-27T10:00:00Z");
+
+  it("الرابط الفعّال بعد موعده منتهٍ، والموقوف يبقى موقوفاً", () => {
+    expect(reviewLinkState("active", "2026-12-27T09:59:59Z", now)).toBe("expired");
+    expect(reviewLinkState("active", "2026-12-28T00:00:00Z", now)).toBe("active");
+    expect(reviewLinkState("revoked", "2026-12-28T00:00:00Z", now)).toBe("revoked");
+  });
+
+  it("رابط التقييم يحمل الرمز في مسار خاص به", () => {
+    expect(reviewLink("https://x.app", "abc")).toBe("https://x.app/review/abc");
+  });
+
+  it("التعليق يحتاج اسماً ونصاً ضمن الطول المسموح", () => {
+    expect(reviewCommentProblem(" ", "ملاحظة")).not.toBeNull();
+    expect(reviewCommentProblem("مشرفة", "  ")).not.toBeNull();
+    expect(reviewCommentProblem("مشرفة", "أ".repeat(2001))).not.toBeNull();
+    expect(reviewCommentProblem("مشرفة", "ملاحظة")).toBeNull();
   });
 });

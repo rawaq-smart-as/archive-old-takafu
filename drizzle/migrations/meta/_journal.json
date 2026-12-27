@@ -64,6 +64,20 @@
       "when": 1798378087264,
       "tag": "0008_restore_mirror_writes_under_existing_owner_policies",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798382239586,
+      "tag": "0009_review_links_and_comments",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798382322785,
+      "tag": "0010_review_policies_single_uid_lookup",
+      "breakpoints": true
     }
   ]
 }

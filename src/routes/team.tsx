@@ -1,6 +1,7 @@
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 
 import { TeamPage } from "@/components/masarat/Team";
+import { reviewOwnerApi } from "@/lib/masarat/review";
 import { useTeam } from "@/lib/masarat/team";
 
 export const Route = createFileRoute("/team")({
@@ -19,7 +20,7 @@ export const Route = createFileRoute("/team")({
 });
 
 function TeamClient() {
-  return <TeamPage api={useTeam()} />;
+  return <TeamPage api={useTeam()} review={reviewOwnerApi} />;
 }
 
 function Team() {

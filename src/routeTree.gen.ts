@@ -14,6 +14,7 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as TeamRouteImport } from './routes/team'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
+import { Route as ReviewTokenRouteImport } from './routes/review.$token'
 
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
   id: '/_authenticated',
@@ -39,17 +40,24 @@ const InviteTokenRoute = InviteTokenRouteImport.update({
   path: '/invite/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ReviewTokenRoute = ReviewTokenRouteImport.update({
+  id: '/review/$token',
+  path: '/review/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
   '/auth': typeof AuthRoute
   '/team': typeof TeamRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/review/$token': typeof ReviewTokenRoute
 }
 export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/team': typeof TeamRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/review/$token': typeof ReviewTokenRoute
   '/': typeof AuthenticatedIndexRoute
 }
 export interface FileRoutesById {
@@ -58,19 +66,21 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/team': typeof TeamRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/review/$token': typeof ReviewTokenRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/auth' | '/team' | '/invite/$token'
+  fullPaths: '/' | '/auth' | '/team' | '/invite/$token' | '/review/$token'
   fileRoutesByTo: FileRoutesByTo
-  to: '/auth' | '/team' | '/invite/$token' | '/'
+  to: '/auth' | '/team' | '/invite/$token' | '/review/$token' | '/'
   id:
     | '__root__'
     | '/_authenticated'
     | '/auth'
     | '/team'
     | '/invite/$token'
+    | '/review/$token'
     | '/_authenticated/'
   fileRoutesById: FileRoutesById
 }
@@ -79,6 +89,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   TeamRoute: typeof TeamRoute
   InviteTokenRoute: typeof InviteTokenRoute
+  ReviewTokenRoute: typeof ReviewTokenRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -118,6 +129,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InviteTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/review/$token': {
+      id: '/review/$token'
+      path: '/review/$token'
+      fullPath: '/review/$token'
+      preLoaderRoute: typeof ReviewTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -137,6 +155,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   TeamRoute: TeamRoute,
   InviteTokenRoute: InviteTokenRoute,
+  ReviewTokenRoute: ReviewTokenRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

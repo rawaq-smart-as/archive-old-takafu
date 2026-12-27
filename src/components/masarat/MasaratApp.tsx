@@ -503,6 +503,7 @@ export function MasaratApp({
   view,
   onView,
   onState,
+  review,
 }: {
   planner?: Planner;
   iepReader?: IepReader;
@@ -513,6 +514,8 @@ export function MasaratApp({
   onView?: (view: SectionId) => void;
   /** يُستدعى عند كل تغيير ليحفظ المسار السطور المرتبطة في قاعدة البيانات. */
   onState?: (state: AppState) => void;
+  /** نسخة للاطلاع من رابط التقييم: تُعرض كما هي بلا تحميل من حساب ولا أي حفظ. */
+  review?: AppState;
 }) {
   const [localView, setLocalView] = useState<SectionId>("home");
   const section: SectionId = onView ? (isSectionId(view) ? view : "home") : localView;
@@ -522,8 +525,33 @@ export function MasaratApp({
   useEffect(() => {
     if (state) onState?.(state);
   }, [onState, state]);
+  const hasState = state !== null;
+  const [reviewShown, setReviewShown] = useState(false);
+  useEffect(() => {
+    if (!review || !hasState) return;
+    update(() => review);
+    setReviewShown(true);
+  }, [review, hasState, update]);
   if (!state) {
     return (
+      <div className="flex min-h-screen items-center justify-center text-lg text-muted-foreground">
+        جارٍ تحميل المنصة…
+      </div>
+    );
+  }
+  if (review) {
+    return reviewShown ? (
+      <Workspace
+        state={state}
+        update={update}
+        planner={undefined}
+        iepReader={undefined}
+        assistant={undefined}
+        cloud={cloud}
+        view={section}
+        onView={openSection}
+      />
+    ) : (
       <div className="flex min-h-screen items-center justify-center text-lg text-muted-foreground">
         جارٍ تحميل المنصة…
       </div>
