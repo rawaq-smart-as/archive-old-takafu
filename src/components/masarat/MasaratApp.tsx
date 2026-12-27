@@ -460,7 +460,6 @@ function AddLessonDialog({
 }
 
 export function MasaratApp({
-  standalone = false,
   planner,
   iepReader,
   assistant,
@@ -469,21 +468,21 @@ export function MasaratApp({
   onView,
   onState,
 }: {
-  standalone?: boolean;
   planner?: Planner;
   iepReader?: IepReader;
   assistant?: Assistant;
-  cloud?: CloudApi;
-  /** القسم المفتوح حين يحفظه الرابط؛ بدونه تحفظه الصفحة نفسها (الملف المستقل) */
+  cloud: CloudApi;
+  /** القسم المفتوح في الرابط. */
   view?: string | undefined;
   onView?: (view: SectionId) => void;
-  /** يُستدعى عند كل تغيير في بيانات المنصة ليحفظها المسار في قاعدة البيانات؛ الملف المستقل لا يمرره. */
+  /** يُستدعى عند كل تغيير ليحفظ المسار السطور المرتبطة في قاعدة البيانات. */
   onState?: (state: AppState) => void;
-} = {}) {
+}) {
   const [localView, setLocalView] = useState<SectionId>("home");
   const section: SectionId = onView ? (isSectionId(view) ? view : "home") : localView;
   const openSection = onView ?? setLocalView;
-  const { state, update, saveProblem } = useMasarat();
+  const { state, update } = useMasarat();
+  const [cloudReady, setCloudReady] = useState(false);
   useEffect(() => {
     if (state) onState?.(state);
   }, [onState, state]);
@@ -496,30 +495,23 @@ export function MasaratApp({
   }
   return (
     <>
-      {cloud && <AutoCloudSave state={state} update={update} cloud={cloud} onStorage={() => openSection("storage")} />}
-      {saveProblem && (
-        <p
-          role="alert"
-          className="no-print bg-destructive px-4 py-2 text-center font-bold text-destructive-foreground"
-        >
-          {saveProblem === "blocked"
-            ? standalone
-              ? "هذه نافذة عرض لا تسمح بالحفظ، فكل ما تدخلينه هنا يضيع. نزّلي الملف وافتحيه من جهازكِ، أو استخدمي المنصة من رابطها."
-              : "هذا المتصفح يمنع الحفظ (تصفح خاص أو تخزين محجوب)، فكل ما تدخلينه يضيع عند إغلاق الصفحة. افتحي المنصة في نافذة عادية."
-            : "امتلأت مساحة الحفظ على هذا الجهاز، وستضيع التغييرات الجديدة عند إغلاق الصفحة. صدّري ما تحتاجينه (Word أو PDF) ثم أفرغي مساحة في المتصفح."}
-        </p>
+      <AutoCloudSave state={state} update={update} cloud={cloud} onStorage={() => openSection("storage")} onReady={() => setCloudReady(true)} />
+      {cloudReady ? (
+        <Workspace
+          state={state}
+          update={update}
+          planner={planner}
+          iepReader={iepReader}
+          assistant={assistant}
+          cloud={cloud}
+          view={section}
+          onView={openSection}
+        />
+      ) : (
+        <div className="flex min-h-screen items-center justify-center text-lg text-muted-foreground">
+          جارٍ تحميل بياناتكِ من حسابكِ…
+        </div>
       )}
-      <Workspace
-        state={state}
-        update={update}
-        standalone={standalone}
-        planner={planner}
-        iepReader={iepReader}
-        assistant={assistant}
-        cloud={cloud}
-        view={section}
-        onView={openSection}
-      />
     </>
   );
 }
@@ -527,7 +519,6 @@ export function MasaratApp({
 function Workspace({
   state,
   update,
-  standalone,
   planner,
   iepReader,
   assistant,
@@ -537,11 +528,10 @@ function Workspace({
 }: {
   state: AppState;
   update: (fn: (s: AppState) => AppState) => void;
-  standalone: boolean;
   planner: Planner | undefined;
   iepReader: IepReader | undefined;
   assistant: Assistant | undefined;
-  cloud: CloudApi | undefined;
+  cloud: CloudApi;
   view: SectionId;
   onView: (view: SectionId) => void;
 }) {
@@ -614,8 +604,24 @@ function Workspace({
   const lessons = student ? lessonsFor(state.customLessons, student.id) : [];
   const lesson = lessons.find((l) => l.id === state.activeLessonId) ?? lessons[0];
 
-  if (!student || !lesson) {
-    return <div className="p-8 text-center">لا توجد بيانات. أعيدي تحميل الصفحة.</div>;
+  if (!student) {
+    return (
+      <main className="flex min-h-screen items-center justify-center px-4 py-10">
+        <div className="w-full max-w-md rounded-3xl border bg-card p-6 text-center shadow-soft">
+          <h1 className="font-display text-2xl font-extrabold">ابدئي بإضافة طالبة</h1>
+          <p className="mt-2 text-muted-foreground">سيُنشأ لها ملف مستقل في حسابكِ، ثم تُحفظ خططها وحصصها تلقائياً.</p>
+          <div className="mt-5 flex justify-center">
+            <AddStudentDialog
+              existing={[]}
+              onAdd={(names, grade) => update((s) => addStudents(s, names, grade, `s-${Date.now().toString(36)}`))}
+            />
+          </div>
+        </div>
+      </main>
+    );
+  }
+  if (!lesson) {
+    return <div className="p-8 text-center">لا يوجد درس متاح لهذه الطالبة.</div>;
   }
 
   const key = recordKey(student.id, lesson.id);
@@ -750,13 +756,6 @@ function Workspace({
               <Button size="sm" variant="secondary" onClick={() => setBoard(true)}>
                 🖥️ السبورة الذكية
               </Button>
-              {!standalone && (
-                <Button size="sm" variant="outline" asChild>
-                  <a href="/downloads/masarat.html" download="منصة-تكافؤ.html">
-                    تنزيل المنصة HTML
-                  </a>
-                </Button>
-              )}
               <div className="flex items-center gap-1" role="group" aria-label="تصدير ملف الطالبة">
                 <Button size="sm" variant="outline" onClick={exportWord}>
                   Word
@@ -895,7 +894,7 @@ function Workspace({
               <p className="mt-2 text-sm text-muted-foreground">
                 في القائمة{" "}
                 {state.students.length === 1 ? "طالبة واحدة" : `${state.students.length} طالبات`}:
-                من أضفتِهن على هذا الجهاز فقط. لإضافة غيرهن اضغطي «+ طالبة»
+                الطالبات المضافات في حسابكِ. لإضافة طالبة اضغطي «+ طالبة»
                 {iepReader ? " أو «إضافة من خطة PDF»" : ""}. ملف مستقل لكل طالبة، بلا مقارنة أو
                 ترتيب بين الطالبات.
               </p>
@@ -1245,7 +1244,7 @@ function Workspace({
                   <ArchiveLog entries={entries} />
                   <CompletedLessons records={state.tools.records["sessions"] ?? []} studentId={student.id} caseFile={caseData} files={state.attachments[student.id] ?? {}} onAttach={(slot, a) => update((s) => addAttachment(s, student.id, slot, a))} onDetach={(slot, id) => update((s) => removeAttachment(s, student.id, slot, id))} onFollow={(id, text) => update((s) => setToolValue(s, "sessions", id, "follow", text, new Date().toISOString()))} />
                   <p className="text-center text-sm text-muted-foreground">
-                    تُحفظ كل البيانات تلقائياً على هذا الجهاز. ملفات Word و CSV و PDF تخص الطالبة
+                    تُحفظ كل البيانات تلقائياً في حسابكِ. ملفات Word و CSV و PDF تخص الطالبة
                     المختارة فقط.
                   </p>
                 </>

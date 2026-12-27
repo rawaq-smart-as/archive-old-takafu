@@ -32,7 +32,6 @@ beforeEach(() => {
   mocks.list.mockResolvedValue({ data: [], error: null });
   mocks.insert.mockResolvedValue({ error: null });
   mocks.loadFile.mockResolvedValue(null);
-  localStorage.clear();
 });
 afterEach(cleanup);
 it("restores only files referenced by the selected backup, excluding old cloud files", async () => {
@@ -66,39 +65,23 @@ it("blocks writing when the active account has changed", async () => {
   expect(saved.error).not.toBeNull(); expect(mocks.insert).not.toHaveBeenCalled(); expect(mocks.upload).not.toHaveBeenCalled();
 });
 
-it("manual restore preserves original attachment bytes and state when an id overlaps with different contents", async () => {
+it("manual cloud restore saves a checkpoint before replacing the visible state", async () => {
   const { result } = renderHook(useCloud);
   await waitFor(() => expect(result.current.ready).toBe(true));
-  const state = defaultState();
+  const remote = defaultState();
+  remote.students = [{ id: "s-remote", name: "طالبة النسخة", grade: "أول متوسط" }];
+  const local = defaultState();
   const update = vi.fn();
   const cloud = { ...result.current,
-    latest: vi.fn(async () => ({ savedAt: "2026-12-13", students: 1, files: 1 })),
-    restore: vi.fn(async () => ({ state, files: [{ id: "same-id", blob: new Blob(["replacement"]) }], missing: 0 })),
+    latest: vi.fn(async () => ({ savedAt: "2026-12-13", students: 1, files: 0 })),
+    load: vi.fn(async () => remote),
+    save: vi.fn(async () => ({ error: null, missing: 0 })),
   };
-  // jsdom Blob lacks arrayBuffer; use the standard byte buffer interface for the original.
-  mocks.loadFile.mockResolvedValue({ arrayBuffer: async () => new TextEncoder().encode("original").buffer });
-  const blob = { arrayBuffer: async () => new TextEncoder().encode("replacement").buffer } as Blob;
-  cloud.restore.mockResolvedValue({ state, files: [{ id: "same-id", blob }], missing: 0 });
-  render(<StorageTool state={state} update={update} cloud={cloud} />);
-  await waitFor(() => expect(screen.getByRole("button", { name: "استرجاع آخر نسخة من السحابة" })).toBeEnabled());
-  fireEvent.click(screen.getByRole("button", { name: "استرجاع آخر نسخة من السحابة" }));
+  render(<StorageTool state={local} update={update} cloud={cloud} />);
+  await waitFor(() => expect(screen.getByRole("button", { name: "استرجاع آخر نسخة من حسابكِ" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "استرجاع آخر نسخة من حسابكِ" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "نعم، استرجعي هذه النسخة" })).toBeVisible());
   fireEvent.click(screen.getByRole("button", { name: "نعم، استرجعي هذه النسخة" }));
-  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("أُلغي الاسترجاع"));
-  expect(update).not.toHaveBeenCalled(); expect(mocks.saveFile).not.toHaveBeenCalled();
-});
-
-it("manual cloud restore reports missing referenced files before confirmation", async () => {
-  const { result } = renderHook(useCloud);
-  await waitFor(() => expect(result.current.ready).toBe(true));
-  const state = defaultState();
-  const cloud = { ...result.current,
-    latest: vi.fn(async () => ({ savedAt: "2026-12-13", students: 1, files: 0 })),
-    restore: vi.fn(async () => ({ state, files: [], missing: 2 })),
-  };
-  render(<StorageTool state={state} update={vi.fn()} cloud={cloud} />);
-  await waitFor(() => expect(screen.getByRole("button", { name: "استرجاع آخر نسخة من السحابة" })).toBeEnabled());
-  fireEvent.click(screen.getByRole("button", { name: "استرجاع آخر نسخة من السحابة" }));
-  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("تفتقد 2 ملفاً"));
-  expect(mocks.saveFile).not.toHaveBeenCalled();
+  await waitFor(() => expect(update).toHaveBeenCalled());
+  expect(cloud.save).toHaveBeenCalledWith(local, expect.any(Function));
 });

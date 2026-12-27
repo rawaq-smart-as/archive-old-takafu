@@ -8,7 +8,6 @@ import { lovable } from "@/integrations/lovable";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 
-import { loadFile } from "./files";
 import { allAttachments } from "./logic";
 import { normalizeState } from "./store";
 import type { AppState, CloudApi, CloudCopy, RestoredCopy } from "./types";
@@ -84,19 +83,32 @@ export function useCloud(): CloudApi {
         const { data, error } = await supabase.auth.signUp({
           email: mail,
           password,
-          options: { emailRedirectTo: `${window.location.origin}/?view=storage` },
+          options: { emailRedirectTo: `${window.location.origin}/auth` },
         });
         if (error) return { error: authMessage(error.message), confirm: false };
         return { error: null, confirm: !data.session };
       },
       google: async () => {
         const result = await lovable.auth.signInWithOAuth("google", {
-          redirect_uri: window.location.origin,
+          redirect_uri: `${window.location.origin}/auth`,
         });
         return result.error ? "تعذّر الدخول بحساب Google. أعيدي المحاولة." : null;
       },
       signOut: async () => {
         await supabase.auth.signOut();
+      },
+      load: async (): Promise<AppState | null> => {
+        const { data, error } = await supabase
+          .from("teacher_backups")
+          .select("state")
+          .order("saved_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (error) throw error;
+        if (!data) return null;
+        const state = normalizeState(data.state);
+        if (!state) throw new Error("النسخة المحفوظة غير صالحة.");
+        return state;
       },
       latest: async (): Promise<CloudCopy | null> => {
         const { data, error } = await supabase
@@ -121,32 +133,18 @@ export function useCloud(): CloudApi {
           let done = 0;
           onProgress(0, files.length);
           for (const file of files) {
-            if (!existing.has(file.id)) {
-              const path = storagePath(userId, file.id);
-              if (!path)
-                return {
-                  error: `تعذّر رفع «${file.name}»: معرّف الملف غير صالح. لم تُحفظ النسخة؛ أعيدي إرفاقه.`,
-                  missing,
-                };
-              const blob = await loadFile(file.id).catch(() => null);
-              if (!blob) missing += 1;
-              else {
-                const { error } = await supabase.storage
-                  .from(BUCKET)
-                  .upload(path, blob, { contentType: blob.type || "application/pdf" });
-                if (error)
-                  return {
-                    error: `تعذّر رفع الملف «${file.name}». لم تُحفظ النسخة؛ أعيدي المحاولة.`,
-                    missing,
-                  };
-              }
-            }
+            if (!storagePath(userId, file.id))
+              return {
+                error: `تعذّر التحقق من «${file.name}»: معرّف الملف غير صالح. لم تُحفظ النسخة؛ أعيدي إرفاقه.`,
+                missing,
+              };
+            if (!existing.has(file.id)) missing += 1;
             done += 1;
             onProgress(done, files.length);
           }
           if (missing > 0)
             return {
-              error: `لم تُحفظ نسخة ناقصة: ${missing} ملف غير موجود على هذا الجهاز. أعيدي إرفاقه أو استرجعي نسخة كاملة.`,
+              error: `لم تُحفظ نسخة ناقصة: ${missing} ملف غير موجود في حسابكِ. أعيدي إرفاقه ثم أعيدي المحاولة.`,
               missing,
             };
           if ((await currentUserId()) !== userId)
@@ -157,7 +155,7 @@ export function useCloud(): CloudApi {
             files: files.length - missing,
           });
           if (error)
-            return { error: "رُفعت الملفات لكن تعذّر حفظ بيانات المنصة. أعيدي المحاولة.", missing };
+            return { error: "تعذّر حفظ بيانات المنصة. أعيدي المحاولة.", missing };
           return { error: null, missing };
         } catch {
           return {

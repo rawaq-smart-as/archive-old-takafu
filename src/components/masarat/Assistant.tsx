@@ -185,7 +185,7 @@ export function AiAssistant({
 
         {!assistant ? (
           <p role="status" className="mt-3 rounded-xl border bg-muted p-3 font-bold">
-            المساعدة الذكية تحتاج الإنترنت، فهي متاحة في المنصة على الرابط فقط وليست في هذا الملف المستقل.
+            المساعدة الذكية تحتاج الإنترنت وحساب دخول؛ تعذّر تحميلها الآن.
           </p>
         ) : (
           <>

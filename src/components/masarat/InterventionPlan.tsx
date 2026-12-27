@@ -142,7 +142,7 @@ export function InterventionPlanCard({
   lesson: Lesson;
   record: LessonRecord;
   plans: StudentPlans;
-  /** غير متاح في الملف المستقل لأنه يعمل دون إنترنت */
+  /** يحتاج اتصالاً بالإنترنت وحساب دخول */
   planner: Planner | undefined;
   onDraft: (input: PlanInput) => void;
   onAdd: (entry: PlanEntry) => void;
@@ -249,8 +249,7 @@ export function InterventionPlanCard({
         </Button>
       ) : (
         <p className="mt-3 rounded-xl bg-muted px-3 py-2 text-sm font-medium">
-          إعداد الخطة بالذكاء الاصطناعي يحتاج إلى الإنترنت، وهو متاح في المنصة على الرابط لا في هذا
-          الملف المستقل.
+          إعداد الخطة بالذكاء الاصطناعي يحتاج إلى الإنترنت وحساب دخول؛ تعذّر تحميله الآن.
         </p>
       )}
       {error && (

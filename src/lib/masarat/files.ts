@@ -1,40 +1,44 @@
-/** ملفات PDF المرفقة تُحفظ على هذا الجهاز في IndexedDB لأن localStorage لا يتسع لها. */
-const DB = "masarat-files-v1";
-const STORE = "files";
+/** المرفقات في حاوية Lovable Cloud الخاصة، داخل مجلد حساب المعلمة؛ لا تخزين دائم على الجهاز. */
+import { supabase } from "@/integrations/supabase/client";
 
-function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(STORE);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error("indexedDB"));
-  });
+const BUCKET = "teacher-files";
+const SAFE_FILE_ID = /^[A-Za-z0-9_-]{1,100}$/;
+const memory = new Map<string, Blob>();
+
+async function ownerId(): Promise<string> {
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data.user) throw new Error("انتهت جلسة الدخول. سجّلي الدخول من جديد.");
+  return data.user.id;
 }
 
-async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const db = await openDb();
-  try {
-    return await new Promise<T>((resolve, reject) => {
-      const tx = db.transaction(STORE, mode);
-      const request = work(tx.objectStore(STORE));
-      tx.oncomplete = () => resolve(request.result);
-      tx.onerror = () => reject(tx.error ?? new Error("indexedDB"));
-      tx.onabort = () => reject(tx.error ?? new Error("indexedDB"));
-    });
-  } finally {
-    db.close();
-  }
+function path(userId: string, id: string): string {
+  if (!SAFE_FILE_ID.test(id)) throw new Error("معرّف الملف غير صالح.");
+  return `${userId}/${id}`;
 }
 
 export async function saveFile(id: string, file: Blob): Promise<void> {
-  await run("readwrite", (store) => store.put(file, id));
+  const userId = await ownerId();
+  const key = path(userId, id);
+  const { error } = await supabase.storage.from(BUCKET).upload(key, file, {
+    contentType: file.type || "application/octet-stream",
+    upsert: false,
+  });
+  if (error) throw error;
+  memory.set(key, file);
 }
 
 export async function loadFile(id: string): Promise<Blob | null> {
-  const value = await run<unknown>("readonly", (store) => store.get(id));
-  return value instanceof Blob ? value : null;
+  const userId = await ownerId();
+  const key = path(userId, id);
+  const cached = memory.get(key);
+  if (cached) return cached;
+  const { data, error } = await supabase.storage.from(BUCKET).download(key);
+  if (error) return null;
+  memory.set(key, data);
+  return data;
 }
 
+/** لا تُحذف النسخة السحابية عند إزالة المرفق من القائمة؛ تبقى ضمن النسخ السابقة. */
 export async function deleteFile(id: string): Promise<void> {
-  await run("readwrite", (store) => store.delete(id));
+  void id;
 }

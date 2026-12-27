@@ -10,7 +10,7 @@ const TITLE = "منصة تكافؤ — برنامج يسير: تجسير الم�
 const DESCRIPTION =
   "منصة متوسطة فاطمة بنت الخطاب: مسار فردي لكل طالبة في دروس تجسير المهارات بلغتي الخالدة والرياضيات، مع قياس قبلي وبعدي وسجل شواهد.";
 
-export const Route = createFileRoute("/")({
+export const Route = createFileRoute("/_authenticated/")({
   validateSearch: (search: Record<string, unknown>): { view?: string } =>
     typeof search["view"] === "string" ? { view: search["view"] } : {},
   head: () => ({

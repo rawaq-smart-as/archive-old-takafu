@@ -171,7 +171,7 @@ export function SmartIepImport({
       blob = null;
     }
     if (!blob) {
-      setError(`ملف «${item.name}» غير موجود على هذا الجهاز. اختاريه من زر «قراءة خطة PDF».`);
+      setError(`ملف «${item.name}» غير موجود في حسابكِ. اختاريه من زر «قراءة خطة PDF».`);
       return;
     }
     await read(new File([blob], item.name, { type: "application/pdf" }), item.id);

@@ -133,7 +133,7 @@ export interface StudentPlans {
   entries: PlanEntry[];
 }
 
-/** بيانات ملف PDF مرفق؛ الملف نفسه محفوظ على الجهاز بمعرّفه. */
+/** بيانات ملف مرفق؛ محتواه في الحاوية السحابية الخاصة بحساب المعلمة. */
 export interface Attachment {
   id: string;
   name: string;
@@ -287,7 +287,7 @@ export interface RestoredCopy {
   missing: number;
 }
 
-/** سحابة المنصة بحساب المعلمة؛ يمرّرها المسار فقط، فالملف المستقل يعمل بلا شبكة. */
+/** حساب المعلمة: كل قراءة وحفظ دائم يمرّ عبر Lovable Cloud. */
 export interface CloudApi {
   ready: boolean;
   email: string | null;
@@ -296,6 +296,8 @@ export interface CloudApi {
   google: () => Promise<string | null>;
   signOut: () => Promise<void>;
   latest: () => Promise<CloudCopy | null>;
+  /** أحدث حالة محفوظة، دون تنزيل محتوى المرفقات. */
+  load: () => Promise<AppState | null>;
   save: (state: AppState, onProgress: (done: number, total: number) => void) => Promise<{ error: string | null; missing: number }>;
   restore: (onProgress: (done: number, total: number) => void) => Promise<RestoredCopy | { error: string }>;
 }

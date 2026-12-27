@@ -41,7 +41,7 @@ function AttachmentDetails({ item, onSave }: { item: Attachment; onSave: (item: 
   );
 }
 
-/** إرفاق ملفات PDF بنموذج أو بملف الخطط لطالبة واحدة؛ الملفات تبقى على هذا الجهاز. */
+/** إرفاق ملفات بنموذج أو بملف الخطط؛ تُرفع إلى حساب المعلمة الخاص. */
 export function Attachments({
   label,
   items,
@@ -86,7 +86,7 @@ export function Attachments({
           await saveFile(id, file);
         } catch (cause) {
           console.error("masarat attach: file not saved", cause);
-          notes.push(`تعذّر حفظ «${file.name}» على هذا الجهاز. قد تكون مساحة التخزين ممتلئة أو محجوبة.`);
+          notes.push(`تعذّر رفع «${file.name}» إلى حسابكِ. تحققي من الإنترنت ثم أعيدي المحاولة.`);
           continue;
         }
         onAdd({ id, name: file.name, size: file.size, addedAt: new Date().toISOString(), ...(fileDate ? { fileDate } : {}) });
@@ -102,7 +102,7 @@ export function Attachments({
     try {
       const blob = await loadFile(item.id);
       if (!blob) {
-        setMessage(`ملف «${item.name}» غير موجود على هذا الجهاز. أُرفق من جهاز أو متصفح آخر.`);
+        setMessage(`ملف «${item.name}» غير موجود في حسابكِ. أعيدي إرفاقه.`);
         return;
       }
       await deliverFile(new Blob([blob], { type: blob.type || "application/pdf" }), item.name);
@@ -195,7 +195,7 @@ export function Attachments({
       )}
       {hint && <p className="mt-2 text-sm font-medium text-primary">{hint}</p>}
       <p className="mt-2 text-xs text-muted-foreground">
-        الملفات المرفقة تبقى على هذا الجهاز فقط، بحد أقصى {MAX_PDF_MB} ميغابايت للملف.
+        الملفات المرفقة تُحفظ في حسابكِ الخاص، بحد أقصى {MAX_PDF_MB} ميغابايت للملف.
       </p>
     </div>
   );

@@ -140,7 +140,7 @@ export function IepWizard({
   /** مرفقات PDF لكل موضع في ملف هذه الطالبة */
   files: Record<string, Attachment[]>;
   approval: string;
-  /** غير متاح في الملف المستقل لأنه يعمل دون إنترنت */
+  /** يحتاج اتصالاً بالإنترنت وحساب دخول */
   iepReader: IepReader | undefined;
   onChange: (key: string, value: string) => void;
   onApplyIep: (planId: string, values: Values, mode: "fill" | "replace") => void;

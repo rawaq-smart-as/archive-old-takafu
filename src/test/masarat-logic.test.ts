@@ -82,6 +82,14 @@ import { defaultState } from "@/lib/masarat/store";
 import { PERFORMANCE_ELEMENTS } from "@/lib/masarat/tools";
 import type { AppState, IepSuggestion, Lesson, Student } from "@/lib/masarat/types";
 
+function demoState(): AppState {
+  return {
+    ...defaultState(),
+    students: [{ id: "s-demo", name: "طالبة تجريبية", grade: "أول متوسط" }],
+    activeStudentId: "s-demo",
+  };
+}
+
 const student: Student = { id: "s1", name: "سارة", grade: "ثاني متوسط" };
 const lessons = lessonsFor([], student.id);
 const first = lessons[0] as Lesson;
@@ -140,7 +148,7 @@ describe("مؤشر تكافؤ الفرص", () => {
     expect(table.flat(2)).toHaveLength(3);
   });
   it("ملاحظة المتابعة تُكتب في حصتها وحدها دون مسّ بقية الحقول", () => {
-    let state = saveToolRecord(defaultState(), "sessions", { id: "x", studentId: "s1", values: { lesson: "المثنى" } }, false, "t1");
+    let state = saveToolRecord(demoState(), "sessions", { id: "x", studentId: "s1", values: { lesson: "المثنى" } }, false, "t1");
     state = saveToolRecord(state, "sessions", { id: "y", studentId: "s1", values: { lesson: "الحال" } }, false, "t1");
     state = setToolValue(state, "sessions", "x", "follow", "تحتاج إعادة", "t2");
     expect(toolRecords(state, "sessions", "s1").map((r) => r.values)).toEqual([{ lesson: "الحال" }, { lesson: "المثنى", follow: "تحتاج إعادة" }]);
@@ -170,13 +178,13 @@ describe("نص القراءة", () => {
 
 describe("الأرشفة المتتابعة", () => {
   it("ترفض الأرشفة قبل اكتمال القياس القبلي والبعدي", () => {
-    const result = archiveLesson(defaultState(), student, first, lessons, "2026-12-12T10:00:00Z");
+    const result = archiveLesson(demoState(), student, first, lessons, "2026-12-12T10:00:00Z");
     expect(result).toEqual({ ok: false, reason: "incomplete" });
   });
 
   it("توثّق الدرس باليوم والتاريخ وتنتقل للدرس التالي", () => {
     const result = archiveLesson(
-      measured(defaultState()),
+      measured(demoState()),
       student,
       first,
       lessons,
@@ -198,7 +206,7 @@ describe("الأرشفة المتتابعة", () => {
   });
 
   it("لا تمسّ الدرس المؤرشف", () => {
-    const once = archiveLesson(measured(defaultState()), student, first, lessons, "t1");
+    const once = archiveLesson(measured(demoState()), student, first, lessons, "t1");
     if (!once.ok) throw new Error("expected archive to succeed");
     const again = archiveLesson(once.state, student, first, lessons, "t2");
     expect(again).toEqual({ ok: false, reason: "archived" });
@@ -212,14 +220,14 @@ describe("الأرشفة المتتابعة", () => {
 
 describe("ملف الحالة", () => {
   it("ملف كل طالبة مستقل عن غيرها", () => {
-    const state = setCaseValue(defaultState(), "s1", "iep", "strengths", "تحب القراءة");
+    const state = setCaseValue(demoState(), "s1", "iep", "strengths", "تحب القراءة");
     expect(caseValues(state, "s1", "iep")).toEqual({ strengths: "تحب القراءة" });
     expect(caseValues(state, "s2", "iep")).toEqual({});
     expect(caseValues(state, "s1", "final")).toEqual({});
   });
 
   it("القيمة الفارغة تحذف الحقل", () => {
-    const filled = setCaseValue(defaultState(), "s1", "iep", "needs", "الإملاء");
+    const filled = setCaseValue(demoState(), "s1", "iep", "needs", "الإملاء");
     expect(caseValues(setCaseValue(filled, "s1", "iep", "needs", "  "), "s1", "iep")).toEqual({});
   });
 });
@@ -256,7 +264,7 @@ describe("خطة التدخل الذكية", () => {
     const plan = { summary: "", goals: [], strategies: [], activities: [], followUp: "", home: "" };
     const one = { id: "p1", input: base, plan, createdAt: "2026-12-01T08:00:00Z" };
     const two = { id: "p2", input: base, plan, createdAt: "2026-12-12T08:00:00Z" };
-    const state = addPlanEntry(addPlanEntry(defaultState(), "s1", one), "s1", two);
+    const state = addPlanEntry(addPlanEntry(demoState(), "s1", one), "s1", two);
     expect(studentPlans(state, "s1").entries.map((e) => e.id)).toEqual(["p2", "p1"]);
     expect(studentPlans(state, "s2").entries).toEqual([]);
   });
@@ -271,7 +279,7 @@ describe("مرفقات PDF", () => {
 
   it("ترفق الملف بنموذج واحد لطالبة واحدة فقط", () => {
     const file = { id: "f1", name: "إحالة.pdf", size: 10, addedAt: "2026-12-12T08:00:00Z" };
-    const state = addAttachment(defaultState(), "s1", "referral", file);
+    const state = addAttachment(demoState(), "s1", "referral", file);
     expect(attachmentsOf(state, "s1", "referral")).toEqual([file]);
     expect(attachmentsOf(state, "s1", "plans")).toEqual([]);
     expect(attachmentsOf(state, "s2", "referral")).toEqual([]);
@@ -294,7 +302,7 @@ describe("استيراد ملف طالبة", () => {
   it("يضيف ورقة الواجب للطالبة وحدها بلا تغيير الحصص أو تكرار الورقة", () => {
     const file = parseStudentFile({ ...raw, caseFile: {}, files: [{ slot: HOMEWORK_SLOT, name: "ورقة عمل.pdf", data: "AAAA" }] });
     if (!file) throw new Error("file");
-    const base = { ...defaultState(), students: [{ id: "s9", name: "نورة", grade: "ثالث متوسط" as const }, { id: "s8", name: "سارة", grade: "أول متوسط" as const }] };
+    const base = { ...demoState(), students: [{ id: "s9", name: "نورة", grade: "ثالث متوسط" as const }, { id: "s8", name: "سارة", grade: "أول متوسط" as const }] };
     const attachment = { id: "w1", name: "ورقة عمل.pdf", size: 3, addedAt: "2026-12-13T00:00:00Z" };
     const first = applyStudentFile(base, file, "new", [{ slot: HOMEWORK_SLOT, attachment }]);
     const again = applyStudentFile(first.state, file, "new2", [{ slot: HOMEWORK_SLOT, attachment: { ...attachment, id: "w2" } }]);
@@ -312,7 +320,7 @@ describe("استيراد ملف طالبة", () => {
     if (!file) return;
     expect(Object.keys(file.caseFile)).toEqual(["iep"]);
     const att = { id: "f1", name: "خطة.pdf", size: 3, addedAt: "2026-12-12T08:00:00Z" };
-    const result = applyStudentFile(defaultState(), file, "s-new", [{ slot: "iep", attachment: att }]);
+    const result = applyStudentFile(demoState(), file, "s-new", [{ slot: "iep", attachment: att }]);
     expect(result.created).toBe(true);
     expect(result.state.students.map((s) => s.name)).toContain("نورة");
     expect(result.state.caseFiles["s-new"]?.["iep"]?.["strengths"]).toBe("هادئة");
@@ -324,7 +332,7 @@ describe("استيراد ملف طالبة", () => {
     const file = parseStudentFile(raw);
     if (!file) throw new Error("file");
     const base: AppState = {
-      ...defaultState(),
+      ...demoState(),
       students: [{ id: "s9", name: "نورة", grade: "ثالث متوسط" }],
       caseFiles: { s9: { iep: { needs: "الإملاء" } } },
     };
@@ -370,7 +378,7 @@ describe("الوكيل الذكي للبرنامج التربوي الفردي",
   });
 
   it("يحفظ القيم التي راجعتها المعلمة دون حذف بقية الحقول", () => {
-    const base = setCaseValue(defaultState(), "s1", "iep", "notes", "ملاحظة سابقة");
+    const base = setCaseValue(demoState(), "s1", "iep", "notes", "ملاحظة سابقة");
     const state = mergeCaseValues(base, "s1", "iep", { strengths: "دافعية للتعلم" });
     expect(caseValues(state, "s1", "iep")).toEqual({ notes: "ملاحظة سابقة", strengths: "دافعية للتعلم" });
   });
@@ -380,7 +388,7 @@ describe("الوكيل الذكي للبرنامج التربوي الفردي",
       "نورة أحمد",
       "ريم علي",
     ]);
-    const state = addStudents(defaultState(), ["نورة أحمد", "ريم علي"], "ثاني متوسط", "s-x");
+    const state = addStudents(demoState(), ["نورة أحمد", "ريم علي"], "ثاني متوسط", "s-x");
     expect(state.students.map((s) => s.name)).toEqual(["طالبة تجريبية", "نورة أحمد", "ريم علي"]);
     expect(new Set(state.students.map((s) => s.id)).size).toBe(3);
     expect(state.activeStudentId).toBe("s-x-0");
@@ -415,7 +423,7 @@ describe("الوكيل الذكي للبرنامج التربوي الفردي",
   });
 
   it("يحفظ النتيجة السابقة عند تعديل اختبار، ويفصل سجلات كل طالبة", () => {
-    let state = saveToolRecord(defaultState(), "tests", { id: "t1", studentId: "s1", values: { test: "تشخيص القراءة", score: "40" } }, true, "2026-09-01");
+    let state = saveToolRecord(demoState(), "tests", { id: "t1", studentId: "s1", values: { test: "تشخيص القراءة", score: "40" } }, true, "2026-09-01");
     state = saveToolRecord(state, "tests", { id: "t1", studentId: "s1", values: { test: "تشخيص القراءة", score: "65" } }, true, "2026-10-01");
     const [record] = toolRecords(state, "tests", "s1");
     expect(record?.values["score"]).toBe("65");
@@ -430,9 +438,9 @@ describe("الوكيل الذكي للبرنامج التربوي الفردي",
   });
 
   it("اعتماد الخطة يضع التوقيع وتاريخ اليوم وينقلها إلى «معتمدة» ويمكن إلغاؤه", () => {
-    const blocked = setApprovalStatus(defaultState(), "s1", "معتمدة");
+    const blocked = setApprovalStatus(demoState(), "s1", "معتمدة");
     expect(planApproval(blocked, "s1").status).toBe("مسودة");
-    const approved = approvePlan(defaultState(), "s1", "data:image/png;base64,x", "2026-12-12");
+    const approved = approvePlan(demoState(), "s1", "data:image/png;base64,x", "2026-12-12");
     expect(planApproval(approved, "s1")).toEqual({ status: "معتمدة", signature: "data:image/png;base64,x", date: "2026-12-12" });
     expect(planApproval(setApprovalStatus(approved, "s1", "قيد التنفيذ"), "s1").status).toBe("قيد التنفيذ");
     expect(planApproval(cancelApproval(approved, "s1"), "s1")).toEqual({ status: "مسودة", signature: null, date: null });
@@ -467,7 +475,7 @@ describe("الوكيل الذكي للبرنامج التربوي الفردي",
     const [arabic, math] = IEP_PLANS.map((plan) => CASE_FORMS.find((f) => f.id === plan.formId));
     expect(math?.fields).toEqual(arabic?.fields);
     expect(math?.title).toContain("الرياضيات");
-    let state = setCaseValue(defaultState(), "s1", "iep", "longGoal", "هدف لغتي");
+    let state = setCaseValue(demoState(), "s1", "iep", "longGoal", "هدف لغتي");
     state = setCaseValue(state, "s1", "iep-math", "longGoal", "هدف الرياضيات");
     expect(caseValues(state, "s1", "iep")).toEqual({ longGoal: "هدف لغتي" });
     expect(caseValues(state, "s1", "iep-math")).toEqual({ longGoal: "هدف الرياضيات" });
@@ -481,7 +489,7 @@ describe("الوكيل الذكي للبرنامج التربوي الفردي",
   });
 
   it("الجدول الزمني في ملف الحالة يجمع حصص خطة لغتي وخطة الرياضيات ويُظهر التعارض", () => {
-    let state = setCaseValue(defaultState(), "s1", "iep", "grid.0.1", "غرفة المصادر");
+    let state = setCaseValue(demoState(), "s1", "iep", "grid.0.1", "غرفة المصادر");
     state = setCaseValue(state, "s1", "iep-math", "grid.0.1", "داخل الفصل");
     state = setCaseValue(state, "s1", "iep-math", "grid.4.6", "غرفة المصادر");
     const table = studentTimetable(state.caseFiles["s1"] ?? {}, ["iep", "iep-math"], "grid", 5, 7);
@@ -499,7 +507,7 @@ describe("الوكيل الذكي للبرنامج التربوي الفردي",
 
   it("الحصة المنفذة تُطابَق بيوم تاريخها وحصتها مع جدول المادة في الخطة", () => {
     // الثلاثاء: لغتي في الحصتين 2 و6
-    let state = setCaseValue(defaultState(), "s1", "iep", "grid.2.1", "تدريس فردي");
+    let state = setCaseValue(demoState(), "s1", "iep", "grid.2.1", "تدريس فردي");
     state = setCaseValue(state, "s1", "iep", "grid.2.5", "تدريس تشاركي");
     const file = state.caseFiles["s1"] ?? {};
     const tuesday = "2026-10-27";
@@ -528,7 +536,7 @@ describe("شواهد الأداء الوظيفي", () => {
   });
 
   it("شواهد المنصة تُعدّ من سجلاتها", () => {
-    const base = defaultState();
+    const base = demoState();
     const record = (id: string, values: Record<string, string>) => ({ id, studentId: "s-demo", values, updatedAt: "", history: [] });
     const state = {
       ...base,
@@ -556,7 +564,7 @@ describe("المساعدة الذكية", () => {
   });
 
   it("ملخص الطالبة يحمل صفها وأهداف خطتها ومهاراتها دون اسمها", () => {
-    let state = addStudents(defaultState(), ["سارة القحطاني"], "أول متوسط", "s");
+    let state = addStudents(demoState(), ["سارة القحطاني"], "أول متوسط", "s");
     const id = state.students[state.students.length - 1]!.id;
     state = setCaseValue(state, id, "iep", "longGoal", "أن تقرأ سارة القحطاني نصاً قصيراً");
     state = setCaseValue(state, id, "iep", "goals.0.0", "تمييز المثنى");
@@ -580,7 +588,7 @@ describe("النسخ الاحتياطي: لا تُفقد معلومة", () => {
   it("يرفض ملفاً ليس نسخة من المنصة ويقبل النسخة الصحيحة", () => {
     expect(parseBackupFile("{}")).toBeNull();
     expect(parseBackupFile("ليس ملفاً")).toBeNull();
-    const state = defaultState();
+    const state = demoState();
     const raw = JSON.stringify({ app: BACKUP_APP, savedAt: "2026-12-13T00:00:00Z", state, files: { a: "data:application/pdf;base64,AA==", b: "x" } });
     const backup = parseBackupFile(raw);
     expect(backup?.savedAt).toBe("2026-12-13T00:00:00Z");
@@ -588,14 +596,14 @@ describe("النسخ الاحتياطي: لا تُفقد معلومة", () => {
   });
 
   it("ينبّه إلى الطالبات الموجودات على الجهاز وغير الموجودات في النسخة", () => {
-    const device = addStudents(defaultState(), ["سما", "ريم"], "أول متوسط", "s");
-    const copy = addStudents(defaultState(), ["سما"], "أول متوسط", "c");
+    const device = addStudents(demoState(), ["سما", "ريم"], "أول متوسط", "s");
+    const copy = addStudents(demoState(), ["سما"], "أول متوسط", "c");
     expect(studentsLostByRestore(device, copy)).toEqual(["ريم"]);
     expect(studentsLostByRestore(copy, device)).toEqual([]);
   });
 
   it("يجمع كل الملفات المرفقة دون تكرار", () => {
-    let state = addAttachment(defaultState(), "s1", "iep", { id: "f1", name: "خطة.pdf", size: 10, addedAt: "t" });
+    let state = addAttachment(demoState(), "s1", "iep", { id: "f1", name: "خطة.pdf", size: 10, addedAt: "t" });
     state = addAttachment(state, "s1", "plans", { id: "f2", name: "ب.pdf", size: 5, addedAt: "t" });
     expect(allAttachments(state).map((f) => f.id).sort()).toEqual(["f1", "f2"]);
   });
@@ -603,7 +611,7 @@ describe("النسخ الاحتياطي: لا تُفقد معلومة", () => {
 
 describe("إضافة خطة الوكيل مباشرة", () => {
   it("تملأ الحقول الفارغة وتُبقي ما كتبته المعلمة", () => {
-    let state = setCaseValue(defaultState(), "s1", "iep", "longGoal", "هدف المعلمة");
+    let state = setCaseValue(demoState(), "s1", "iep", "longGoal", "هدف المعلمة");
     state = fillCaseValues(state, "s1", "iep", { longGoal: "هدف الملف", needs: "احتياج من الملف" });
     expect(caseValues(state, "s1", "iep")).toEqual({ longGoal: "هدف المعلمة", needs: "احتياج من الملف" });
     expect(keptCaseValues({ longGoal: "هدف المعلمة" }, { longGoal: "هدف الملف", needs: "احتياج" })).toEqual({ longGoal: "هدف الملف" });
@@ -613,7 +621,7 @@ describe("إضافة خطة الوكيل مباشرة", () => {
 
 describe("ملفات قرأها الوكيل", () => {
   it("يعلّم الملف مقروءاً دون حذفه أو مسّ غيره", () => {
-    let state = addAttachment(defaultState(), "s1", "iep", { id: "f1", name: "خطة.pdf", size: 10, addedAt: "t" });
+    let state = addAttachment(demoState(), "s1", "iep", { id: "f1", name: "خطة.pdf", size: 10, addedAt: "t" });
     state = addAttachment(state, "s1", "iep", { id: "f2", name: "ب.pdf", size: 5, addedAt: "t" });
     state = markAttachmentRead(state, "s1", "f1", "2026-12-13T00:00:00Z");
     const list = attachmentsOf(state, "s1", "iep");
@@ -699,7 +707,7 @@ describe("استيراد دروس الطالبة وملفاتها", () => {
   });
 
   it("يضيف الدرس الناقص بأيامه، ولا يكرر المسجل ولا يغيّر تاريخه بل يكمل حقوله الفارغة", () => {
-    const start = defaultState();
+    const start = demoState();
     const state = {
       ...start,
       students: [{ id: "s1", name: "ريم", grade: "أول متوسط" as const }],
@@ -757,7 +765,7 @@ describe("حفظ الورشة والتقويم والحضور المتكامل",
     expect(matchedSteps(["ابدئي", "طبقي"], { "0": "1", "1": "2" })).toBe(2);
   });
   it("يحفظ إجابات كل درس وطالبة دون استبدال الإجابات الأخرى أو حصصها", () => {
-    let state = defaultState();
+    let state = demoState();
     state = { ...state, students: [...state.students, { id: "s2", name: "طالبة ثانية", grade: "أول متوسط" }] };
     state = setWorkshopValue(state, "s-demo", "ar-1", "سؤال 1", "جواب أ", "t1");
     state = setWorkshopValue(state, "s-demo", "ar-1", "سؤال 2", "جواب ب", "t2");
@@ -770,7 +778,7 @@ describe("حفظ الورشة والتقويم والحضور المتكامل",
   });
 
   it("لا يغير إجابات الدرس المؤرشف", () => {
-    let state = setWorkshopValue(defaultState(), "s-demo", "ar-1", "سؤال", "الإجابة الأصلية", "t1");
+    let state = setWorkshopValue(demoState(), "s-demo", "ar-1", "سؤال", "الإجابة الأصلية", "t1");
     state = { ...state, records: { [recordKey("s-demo", "ar-1")]: { ...emptyRecord("2026-12-24"), archived: true } } };
     expect(setWorkshopValue(state, "s-demo", "ar-1", "سؤال", "بديل", "t2")).toBe(state);
   });
@@ -782,7 +790,7 @@ describe("حفظ الورشة والتقويم والحضور المتكامل",
 
   it("يثبت التسجيل دون درجة، ويبقي التسجيل السابق والقياسين منفصلين", () => {
     const file = { id: "audio1", name: "pre.webm", size: 10, addedAt: "t1" };
-    let state = addAssessmentAudio(defaultState(), "s-demo", "ar-1", "pre", file, "2026-12-24");
+    let state = addAssessmentAudio(demoState(), "s-demo", "ar-1", "pre", file, "2026-12-24");
     state = addAssessmentAudio(state, "s-demo", "ar-1", "pre", { ...file, id: "audio2" }, "2026-12-24");
     expect(state.attachments["s-demo"]?.[assessmentSlot("ar-1", "pre")]).toHaveLength(2);
     expect(state.attachments["s-demo"]?.[assessmentSlot("ar-1", "post")]).toBeUndefined();
@@ -791,7 +799,7 @@ describe("حفظ الورشة والتقويم والحضور المتكامل",
   });
 
   it("التأخر يحفظ بنفس مفتاح الحصة ويصفى بالتاريخ دون احتسابه إنجازاً", () => {
-    let state = setAttendance(defaultState(), "s-demo", "2026-12-24", 1, "الرياضيات", "حضرت", "t1");
+    let state = setAttendance(demoState(), "s-demo", "2026-12-24", 1, "الرياضيات", "حضرت", "t1");
     state = setAttendance(state, "s-demo", "2026-12-24", 1, "الرياضيات", "متأخرة", "t2");
     state = setAttendance(state, "s-demo", "2026-12-23", 2, "الرياضيات", "غياب", "t3");
     const rows = attendanceRows(state, "s-demo", "2026-12-24", "2026-12-24");

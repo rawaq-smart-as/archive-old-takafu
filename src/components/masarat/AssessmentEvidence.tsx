@@ -26,7 +26,7 @@ export function SavedAudio({ file }: { file: Attachment }) {
     <p>{file.title ?? file.name} — {file.fileDate ?? ""}</p>
     {url && <audio aria-label={`تسجيل ${file.title ?? file.name}`} controls src={url} className="w-full" preload="metadata" />}
     {blob && <Button type="button" variant="outline" size="sm" onClick={() => void deliverFile(blob, file.name)}>تنزيل التسجيل</Button>}
-    {missing && <p role="status">التسجيل غير موجود على هذا الجهاز؛ استرجعي نسختكِ الخاصة من التخزين والسحابة.</p>}
+    {missing && <p role="status">التسجيل غير موجود في حسابكِ؛ أعيدي إرفاقه أو سجّليه من جديد.</p>}
   </li>;
 }
 
@@ -56,7 +56,7 @@ export function AssessmentEvidence({ phase, text, items, disabled, date, onWriti
     return () => window.removeEventListener("beforeunload", guard);
   }, [isBusy]);
   const persist = async (blob: Blob) => {
-    setBusy(true); onBusy(true); setStatus("جارٍ تثبيت التسجيل على الجهاز…");
+    setBusy(true); onBusy(true); setStatus("جارٍ رفع التسجيل إلى حسابكِ…");
     try {
       if (!blob.size || blob.size > 20 * 1024 * 1024) throw new Error("size");
       const id = `audio-${crypto.randomUUID()}`;
