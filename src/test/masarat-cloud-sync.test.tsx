@@ -15,7 +15,7 @@ function teacherState(): AppState {
 }
 function api(remote: AppState | null): CloudApi {
   return {
-    ready: true, email: "teacher@example.test", signIn: vi.fn(), signUp: vi.fn(), google: vi.fn(), signOut: vi.fn(),
+    ready: true, email: "teacher@example.test", signIn: vi.fn(), signUp: vi.fn(), google: vi.fn(), emailLink: vi.fn(), signOut: vi.fn(),
     latest: vi.fn(async () => remote ? { savedAt: "2026-12-13", students: remote.students.length, files: 0 } : null),
     load: vi.fn(async () => remote),
     restore: vi.fn(async () => ({ state: remote, files: [], missing: 0 })),

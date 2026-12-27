@@ -82,8 +82,12 @@ function AccountForm({ api, returnPath }: { api: TeamApi; returnPath: string }) 
   const [note, setNote] = useState<{ kind: "ok" | "bad"; text: string } | null>(null);
   const googleHere = useGoogleSignIn();
 
-  const run = async (mode: "in" | "up" | "google") => {
-    if (mode !== "google" && (!/^\S+@\S+\.\S+$/.test(mail.trim()) || password.length < 8)) {
+  const run = async (mode: "in" | "up" | "google" | "link") => {
+    if (mode === "link" && !/^\S+@\S+\.\S+$/.test(mail.trim())) {
+      setNote({ kind: "bad", text: "اكتبي بريدكِ أولاً ثم أرسلي الرابط." });
+      return;
+    }
+    if (mode !== "google" && mode !== "link" && (!/^\S+@\S+\.\S+$/.test(mail.trim()) || password.length < 8)) {
       setNote({ kind: "bad", text: "اكتبي بريداً صحيحاً وكلمة مرور من 8 أحرف على الأقل." });
       return;
     }
@@ -93,6 +97,10 @@ function AccountForm({ api, returnPath }: { api: TeamApi; returnPath: string }) 
       if (mode === "google") {
         const error = await api.google(returnPath);
         if (error) setNote({ kind: "bad", text: error });
+      } else if (mode === "link") {
+        const error = await api.emailLink(mail.trim(), returnPath);
+        if (error) setNote({ kind: "bad", text: error });
+        else setNote({ kind: "ok", text: "أرسلنا لكِ رابطاً إلى بريدكِ. افتحيه وسيفتح حسابكِ مباشرة دون كلمة مرور." });
       } else if (mode === "in") {
         const error = await api.signIn(mail.trim(), password);
         if (error) setNote({ kind: "bad", text: error });
@@ -128,6 +136,12 @@ function AccountForm({ api, returnPath }: { api: TeamApi; returnPath: string }) 
             المتابعة بحساب Google
           </Button>
         )}
+      </div>
+      <div className="border-t pt-3">
+        <p className="text-sm leading-relaxed text-muted-foreground">بدون كلمة مرور: أرسلي رابطاً إلى بريدكِ يفتح حسابكِ مباشرة.</p>
+        <Button type="button" variant="outline" className="mt-2" disabled={busy} onClick={() => void run("link")}>
+          أرسلي لي رابط دخول إلى بريدي
+        </Button>
       </div>
       {!googleHere && <p className="text-sm leading-relaxed text-muted-foreground">{NO_GOOGLE_HERE}</p>}
       {note && <Note kind={note.kind}>{note.text}</Note>}

@@ -25,6 +25,7 @@ export function AuthPage({ cloud }: { cloud: CloudApi }) {
   const [mail, setMail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [linkBusy, setLinkBusy] = useState(false);
   const [message, setMessage] = useState<{ kind: "ok" | "bad"; text: string } | null>(null);
 
   useEffect(() => {
@@ -55,6 +56,20 @@ export function AuthPage({ cloud }: { cloud: CloudApi }) {
       }
     }
     setBusy(false);
+  };
+
+  const sendLink = async () => {
+    setMessage(null);
+    if (!/^\S+@\S+\.\S+$/.test(mail.trim())) {
+      setMessage({ kind: "bad", text: "اكتبي بريدكِ أولاً ثم أرسلي الرابط." });
+      return;
+    }
+    setLinkBusy(true);
+    const error = await cloud.emailLink(mail.trim());
+    setLinkBusy(false);
+    setMessage(error
+      ? { kind: "bad", text: error }
+      : { kind: "ok", text: "أرسلنا لكِ رابطاً إلى بريدكِ. افتحيه وسيفتح حسابكِ مباشرة دون كلمة مرور." });
   };
 
   return (
@@ -100,6 +115,12 @@ export function AuthPage({ cloud }: { cloud: CloudApi }) {
                 <Button type="button" variant="outline" disabled={busy} onClick={() => void sign("up")}>إنشاء حساب جديد</Button>
               </div>
             </form>
+            <div className="mt-5 border-t pt-4">
+              <p className="text-sm leading-relaxed text-muted-foreground">بدون كلمة مرور: أرسلي رابطاً إلى بريدكِ يفتح حسابكِ مباشرة.</p>
+              <Button type="button" variant="outline" className="mt-2 w-full" disabled={busy || linkBusy} onClick={() => void sendLink()}>
+                {linkBusy ? "جارٍ إرسال الرابط…" : "أرسلي لي رابط دخول إلى بريدي"}
+              </Button>
+            </div>
           </>
         )}
       </div>

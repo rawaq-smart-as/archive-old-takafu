@@ -45,6 +45,7 @@ export function StorageTool({ state, update, cloud }: { state: AppState; update:
   const [copy, setCopy] = useState<CloudCopy | null>(null);
   const [mail, setMail] = useState("");
   const [password, setPassword] = useState("");
+  const [linkBusy, setLinkBusy] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
 
   const files = allAttachments(state);
@@ -195,6 +196,20 @@ export function StorageTool({ state, update, cloud }: { state: AppState; update:
     setBusy("");
   };
 
+  const sendLink = async () => {
+    if (!cloud) return;
+    setNote(null);
+    if (!/^\S+@\S+\.\S+$/.test(mail.trim())) {
+      bad("اكتبي بريدكِ أولاً ثم أرسلي الرابط.");
+      return;
+    }
+    setLinkBusy(true);
+    const error = await cloud.emailLink(mail.trim());
+    setLinkBusy(false);
+    if (error) bad(error);
+    else ok("أرسلنا لكِ رابطاً إلى بريدكِ. افتحيه وسيفتح حسابكِ مباشرة دون كلمة مرور.");
+  };
+
   return (
     <>
       <div aria-live="polite">
@@ -255,6 +270,12 @@ export function StorageTool({ state, update, cloud }: { state: AppState; update:
             <div className="mt-3 flex flex-wrap gap-2">
               <Button disabled={!!busy} onClick={() => void sign("in")}>تسجيل الدخول</Button>
               <Button variant="outline" disabled={!!busy} onClick={() => void sign("up")}>إنشاء حساب جديد</Button>
+            </div>
+            <div className="mt-4 border-t pt-4">
+              <p className="text-sm leading-relaxed text-muted-foreground">بدون كلمة مرور: أرسلي رابطاً إلى بريدكِ يفتح حسابكِ مباشرة.</p>
+              <Button variant="outline" className="mt-2" disabled={!!busy || linkBusy} onClick={() => void sendLink()}>
+                {linkBusy ? "جارٍ إرسال الرابط…" : "أرسلي لي رابط دخول إلى بريدي"}
+              </Button>
             </div>
           </>
         )}

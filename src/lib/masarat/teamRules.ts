@@ -95,6 +95,8 @@ export interface TeamApi {
   signIn: (email: string, password: string) => Promise<string | null>;
   signUp: (email: string, password: string, returnPath: string) => Promise<{ error: string | null; confirm: boolean }>;
   google: (returnPath: string) => Promise<string | null>;
+  /** يرسل رابط دخول إلى البريد؛ يفتح الحساب مباشرة دون كلمة مرور. */
+  emailLink: (email: string, returnPath: string) => Promise<string | null>;
   signOut: () => Promise<void>;
   membership: () => Promise<Membership | null>;
   createTenant: (name: string, fullName: string) => Promise<string | null>;

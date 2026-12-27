@@ -94,6 +94,13 @@ export function useCloud(): CloudApi {
         });
         return result.error ? "تعذّر الدخول بحساب Google. أعيدي المحاولة." : null;
       },
+      emailLink: async (mail) => {
+        const { error } = await supabase.auth.signInWithOtp({
+          email: mail,
+          options: { emailRedirectTo: `${window.location.origin}/auth`, shouldCreateUser: false },
+        });
+        return error ? authMessage(error.message) : null;
+      },
       signOut: async () => {
         await supabase.auth.signOut();
       },

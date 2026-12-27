@@ -22,6 +22,7 @@ const NO_CLOUD: CloudApi = {
   signIn: async () => CLOSED,
   signUp: async () => ({ error: CLOSED, confirm: false }),
   google: async () => CLOSED,
+  emailLink: async () => CLOSED,
   signOut: async () => undefined,
   latest: async () => null,
   load: async () => null,
