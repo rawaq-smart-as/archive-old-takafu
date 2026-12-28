@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { BRIDGE_CHOICES, bridgeCandidates, bridgeTargets, saveBridgeChoice } from "@/lib/masarat/logic";
+import { BRIDGE_CHOICES, bridgeCandidates, bridgeSourceError, bridgeTargets, saveBridgeChoice } from "@/lib/masarat/logic";
 import type { AppState, Student } from "@/lib/masarat/types";
 import { Picker, Section } from "./parts";
 
@@ -18,6 +18,8 @@ export function BridgeLessonPicker({ state, student, update }: { state: AppState
   const target = targets.find((t) => t.id === targetId);
   const candidates = bridgeCandidates(state, student, planId);
   const source = candidates.find((r) => r.id === distributionId);
+  const selectedSource = (state.tools.records["distribution"] ?? []).find((r) => r.id === distributionId);
+  const sourceError = selectedSource ? bridgeSourceError(student, planId, selectedSource) : distributionId ? "لم يعد سجل التوزيع المختار موجودًا؛ اختاري أسبوعًا آخر." : null;
   const lessons = (source?.values["topic"] ?? "").split(/[؛\n]/).map((x) => x.trim()).filter(Boolean);
   const choices = (state.tools.records[BRIDGE_CHOICES] ?? []).filter((r) => r.studentId === student.id);
   const reset = () => { setTargetId(""); setDistributionId(""); setLesson(""); setReason(""); setConnection(""); setMessage(""); };
@@ -38,6 +40,8 @@ export function BridgeLessonPicker({ state, student, update }: { state: AppState
       <div><Label htmlFor="bridge-lesson">درس المنهج المختار</Label><Picker searchable id="bridge-lesson" value={lesson} disabled={!source} onChange={(v) => {setLesson(v);setReason("");setConnection("");setMessage("");}} options={lessons} placeholder="اختاري درسًا من الأسبوع"/></div>
     </div>
     {!targets.length && <p className="mt-3">لا توجد مهارات أو أهداف مكتوبة لهذه المادة؛ أكملي خطة الطالبة أولًا. لا نستخدم توزيع المنهج بدلًا منها.</p>}
+    <p className="mt-3 text-sm text-muted-foreground">تظهر فقط دروس صف الطالبة «{student.grade}» لمادة الخطة «{planId === "iep-math" ? "الرياضيات" : "لغتي الخالدة"}». تُستبعد المواد والصفوف الأخرى منعًا لعدم التطابق، وكذلك أسابيع الإجازة والمراجعة والاختبارات.</p>
+    {sourceError && <p role="alert" className="mt-3">لا يمكن حفظ الاختيار: {sourceError} يبقى الاختيار السابق محفوظًا للمراجعة دون حذفه.</p>}
     {target && <p className="mt-3 whitespace-pre-wrap">المهارة: {target.skill || "—"} · الهدف التدريسي: {target.goal || "—"}</p>}
     {source && <p className="mt-2 whitespace-pre-wrap text-sm">المصدر: {source.values["source"] || "التوزيع المحفوظ"} · {source.values["dateRange"]}</p>}
     <div className="mt-3 grid gap-3"><div><Label htmlFor="bridge-reason">سبب اختيار هذا الدرس</Label><Textarea id="bridge-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="لماذا يناسب احتياج الطالبة؟"/></div><div><Label htmlFor="bridge-connection">كيف تربط المهارة بدرس المنهج؟</Label><Textarea id="bridge-connection" value={connection} onChange={(e) => setConnection(e.target.value)} placeholder="وضحي النشاط الجسري الذي يدعم المهارة ويساعدها في درس الصف."/></div></div>

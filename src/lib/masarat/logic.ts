@@ -45,19 +45,30 @@ export function bridgeTargets(state: AppState, studentId: string, planId: string
 }
 
 /** المرشح من منهج الصف والمادة فقط؛ الملاءمة التربوية تؤكدها المعلمة بسبب مكتوب. */
+export function bridgeSourceError(student: Student, planId: string, source: ToolRecord): string | null {
+  const subject = IEP_PLANS.find((p) => p.formId === planId)?.label;
+  if (!subject) return "مادة الخطة غير معروفة؛ اختاري خطة لغتي أو الرياضيات.";
+  const reasons: string[] = [];
+  if (source.values["grade"] !== student.grade) reasons.push(`صف التوزيع «${source.values["grade"] || "غير محدد"}» لا يطابق صف الطالبة «${student.grade}»`);
+  if (iepPlanOfSubject(source.values["subject"] ?? "") !== planId) reasons.push(`مادة التوزيع «${source.values["subject"] || "غير محددة"}» لا تطابق مادة الخطة «${subject}»`);
+  if (reasons.length) return `${reasons.join("؛ ")}.`;
+  if (source.values["archived"]) return "سجل التوزيع مؤرشف؛ لا يمكن اختياره لدرس جديد.";
+  if ((source.values["topic"] ?? "").includes("لا دروس") || /^(?:مراجعة\.?|مراجعة عامة\.?|اختبارات|إجازة)/.test((source.values["topic"] ?? "").trim())) return "هذا الأسبوع للمراجعة أو الاختبارات أو الإجازة، وليس درسًا جسريًا.";
+  return null;
+}
+
 export function bridgeCandidates(state: AppState, student: Student, planId: string) {
-  return (state.tools.records["distribution"] ?? []).filter((r) =>
-    !r.values["archived"] && r.values["grade"] === student.grade &&
-    iepPlanOfSubject(r.values["subject"] ?? "") === planId &&
-    !(r.values["topic"] ?? "").includes("لا دروس") &&
-    !/^(?:مراجعة\.?|مراجعة عامة\.?|اختبارات|إجازة)/.test((r.values["topic"] ?? "").trim()),
-  );
+  return (state.tools.records["distribution"] ?? []).filter((r) => !bridgeSourceError(student, planId, r));
 }
 
 export function saveBridgeChoice(state: AppState, input: { studentId: string; planId: string; targetId: string; distributionId: string; lesson: string; reason: string; connection: string }, now: string) {
   const student = state.students.find((s) => s.id === input.studentId);
   const target = bridgeTargets(state, input.studentId, input.planId).find((t) => t.id === input.targetId);
-  const source = student && bridgeCandidates(state, student, input.planId).find((r) => r.id === input.distributionId);
+  const source = (state.tools.records["distribution"] ?? []).find((r) => r.id === input.distributionId);
+  if (student && source) {
+    const error = bridgeSourceError(student, input.planId, source);
+    if (error) return { state, error };
+  }
   const lesson = input.lesson.trim();
   const lessons = (source?.values["topic"] ?? "").split(/[؛\n]/).map((x) => x.trim()).filter(Boolean);
   if (!student || !target || !source || !lesson || !lessons.includes(lesson)) return { state, error: "اختاري هدفًا من خطة الطالبة ودرسًا من توزيع صفها للمادة نفسها." };

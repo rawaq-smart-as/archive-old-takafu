@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BRIDGE_CHOICES, bridgeCandidates, bridgeTargets, saveBridgeChoice } from "@/lib/masarat/logic";
-import { defaultState } from "@/lib/masarat/store";
+import { defaultState, normalizeState } from "@/lib/masarat/store";
 import type { ToolRecord } from "@/lib/masarat/types";
 const now = "2026-12-28T08:30:00Z";
 function setup() {
@@ -13,6 +13,10 @@ function setup() {
 }
 const input = {studentId:"test",planId:"iep",targetId:"3",distributionId:"source",lesson:"الفهم القرائي",reason:"يدعم قراءة الكلمات في النص",connection:"قراءة الكلمات أولًا ثم فهم جمل النص"};
 describe("اختيار الدرس الجسري", () => {
+  it("يوضح صف التوزيع وصف الطالبة عند رفض عدم التطابق", () => {const s=setup();const r=saveBridgeChoice(s,{...input,distributionId:"other-grade"},now);expect(r.error).toContain("صف التوزيع «أول متوسط» لا يطابق صف الطالبة «ثالث متوسط»");expect(r.state).toBe(s);});
+  it("يوضح مادة التوزيع ومادة الخطة عند الرفض", () => {const s=setup();const r=saveBridgeChoice(s,{...input,distributionId:"other-subject"},now);expect(r.error).toContain("مادة التوزيع «الرياضيات» لا تطابق مادة الخطة");expect(r.state).toBe(s);});
+  it("يعيد التحقق بعد تغيير صف الطالبة ولا يمحو الاختيار السابق", () => {const s=saveBridgeChoice(setup(),input,now).state;s.students[0]!.grade="أول متوسط";const r=saveBridgeChoice(s,{...input,reason:"سبب جديد"},now);expect(r.error).toContain("لا يطابق صف الطالبة");expect(r.state).toBe(s);expect(r.state.tools.records[BRIDGE_CHOICES]?.[0]?.values["reason"]).toBe(input.reason);});
+  it("يحفظ الدرس والسبب لطالبة واحدة عبر ترميز النسخة وإعادة تحميلها", () => {const s=setup();s.students.push({...s.students[0]!,id:"second"});const saved=saveBridgeChoice(s,input,now).state;const reopened=normalizeState(JSON.parse(JSON.stringify(saved)));if (!reopened) throw new Error("تعذرت إعادة تحميل النسخة");expect(reopened.tools.records[BRIDGE_CHOICES]?.filter(r=>r.studentId==="test")).toHaveLength(1);expect(reopened.tools.records[BRIDGE_CHOICES]?.filter(r=>r.studentId==="second")).toHaveLength(0);expect(reopened.tools.records[BRIDGE_CHOICES]?.[0]?.values).toMatchObject({lesson:input.lesson,reason:input.reason,connection:input.connection});});
   it("يحتفظ برقم الهدف ويقتصر على مادة وصف الطالبة دون إجازات", () => {const s=setup();expect(bridgeTargets(s,"test","iep")[0]?.id).toBe("3");expect(bridgeCandidates(s,s.students[0]!,"iep").map(r=>r.id)).toEqual(["source"]);});
   it("يرفض هدفًا غير موجود ودرسًا خارج التوزيع ومادة مختلفة", () => {for(const change of [{targetId:"1"},{lesson:"درس آخر"},{distributionId:"other-subject"},{distributionId:"other-grade"}]){const s=setup();const r=saveBridgeChoice(s,{...input,...change},now);expect(r.error).not.toBeNull();expect(r.state).toBe(s);}});
   it("يشترط السبب وشرح الربط بالمنهج", () => {for(const change of [{reason:" "},{connection:" "}])expect(saveBridgeChoice(setup(),{...input,...change},now).error).not.toBeNull();});
