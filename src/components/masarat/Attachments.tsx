@@ -1,4 +1,4 @@
-import { FileText, FileUp, ImageIcon, Trash2 } from "lucide-react";
+import { File, FileText, FileUp, ImageIcon, Trash2 } from "lucide-react";
 import { useId, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Section } from "./parts";
 import { deliverFile } from "@/lib/masarat/browser";
 import { deleteFile, loadFile, saveFile } from "@/lib/masarat/files";
-import { MAX_PDF_MB, evidenceProblem, pdfProblem } from "@/lib/masarat/logic";
+import { MAX_PDF_MB } from "@/lib/masarat/logic";
 import type { Attachment } from "@/lib/masarat/types";
 
 function sizeLabel(bytes: number): string {
@@ -48,9 +48,8 @@ export function Attachments({
   onAdd,
   onRemove,
   hint,
-  images,
 }: {
-  /** يقبل الصور مع PDF (شواهد الأداء) */
+  /** متوافق مع المواضع السابقة؛ جميع المرفقات تقبل كل الصيغ الآن. */
   images?: boolean;
   label: string;
   /** توضيح يظهر تحت القائمة عمّا يفعله الإرفاق في هذا الموضع */
@@ -72,12 +71,7 @@ export function Attachments({
     const notes: string[] = [];
     try {
       for (const file of files) {
-        const problem = images ? evidenceProblem(file) : pdfProblem(file);
-        if (problem === "type") {
-          notes.push(images ? `«${file.name}» ليس صورة ولا ملف PDF.` : `«${file.name}» ليس ملف PDF. اختاري ملفاً بصيغة PDF.`);
-          continue;
-        }
-        if (problem === "size") {
+        if (file.size > MAX_PDF_MB * 1024 * 1024) {
           notes.push(`«${file.name}» أكبر من ${MAX_PDF_MB} ميغابايت.`);
           continue;
         }
@@ -105,7 +99,7 @@ export function Attachments({
         setMessage(`ملف «${item.name}» غير موجود في حسابكِ. أعيدي إرفاقه.`);
         return;
       }
-      await deliverFile(new Blob([blob], { type: blob.type || "application/pdf" }), item.name);
+      await deliverFile(new Blob([blob], { type: blob.type || "application/octet-stream" }), item.name);
     } catch {
       setMessage("تعذّر فتح الملف.");
     }
@@ -131,10 +125,9 @@ export function Attachments({
           ref={input}
           id={inputId}
           type="file"
-          accept={images ? "application/pdf,.pdf,image/png,image/jpeg,image/webp" : "application/pdf,.pdf"}
           multiple
           className="sr-only"
-          aria-label={`${images ? "اختيار صورة أو ملف PDF" : "اختيار ملف PDF"} — ${label}`}
+          aria-label={`اختيار ملفات بجميع الصيغ — ${label}`}
           onChange={(e) => {
             const files = Array.from(e.target.files ?? []);
             e.target.value = "";
@@ -143,7 +136,7 @@ export function Attachments({
         />
         <Button size="sm" disabled={busy} onClick={() => input.current?.click()}>
           <FileUp aria-hidden="true" />
-          {busy ? "جارٍ الحفظ…" : images ? "إرفاق صورة أو PDF" : "إرفاق PDF"}
+          {busy ? "جارٍ الحفظ…" : "إرفاق ملفات"}
         </Button>
       </div>
       <div className="mt-2 grid gap-1">
@@ -160,8 +153,10 @@ export function Attachments({
             >
               {/\.pdf$/i.test(item.name) ? (
                 <FileText className="size-5 shrink-0 text-destructive" aria-hidden="true" />
-              ) : (
+              ) : /\.(png|jpe?g|webp|gif|bmp|tiff?|heic|heif|avif)$/i.test(item.name) ? (
                 <ImageIcon className="size-5 shrink-0 text-primary" aria-hidden="true" />
+              ) : (
+                <File className="size-5 shrink-0 text-primary" aria-hidden="true" />
               )}
               <button
                 type="button"
@@ -195,7 +190,7 @@ export function Attachments({
       )}
       {hint && <p className="mt-2 text-sm font-medium text-primary">{hint}</p>}
       <p className="mt-2 text-xs text-muted-foreground">
-        الملفات المرفقة تُحفظ في حسابكِ الخاص، بحد أقصى {MAX_PDF_MB} ميغابايت للملف.
+        جميع الصيغ مقبولة: مستندات، صور، عروض، جداول، صوت، فيديو وملفات مضغوطة. تُحفظ الملفات الأصلية في حسابكِ الخاص، بحد أقصى {MAX_PDF_MB} ميغابايت للملف؛ الإرفاق لا يقرأ المحتوى أو يعبّئ الحقول تلقائياً.
       </p>
     </div>
   );

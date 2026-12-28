@@ -86,7 +86,7 @@ export function StudentPlans({
   return (
     <Section icon="🧩" title={`الخطط الفردية — ${student.name}`}>
       <p className="text-sm leading-relaxed text-muted-foreground">
-        خطة مستقلة لكل مادة داخل ملف هذه الطالبة. «عرض الخطة كاملة» يفتح كل محتواها مع ملفات PDF المرفقة بها.
+        خطة مستقلة لكل مادة داخل ملف هذه الطالبة. «عرض الخطة كاملة» يفتح كل محتواها مع الملفات المرفقة بها بجميع الصيغ.
       </p>
       {onLink && (
         <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label={`روابط ملف ${student.name}`}>
@@ -134,7 +134,7 @@ export function StudentPlans({
                 </p>
               )}
               {pdfs.length > 0 && (
-                <ul className="mt-2 space-y-1 text-sm" aria-label={`ملفات PDF لخطة ${plan.label}`}>
+                <ul className="mt-2 space-y-1 text-sm" aria-label={`الملفات المرفقة لخطة ${plan.label}`}>
                   {pdfs.map((item) => (
                     <li key={item.id} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-1.5">
                       <FileText aria-hidden="true" className="size-4 text-destructive" />

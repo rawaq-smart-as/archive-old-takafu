@@ -299,13 +299,13 @@ export function IepWizard({
               </p>
             )}
             <Attachments
-              label={`ملفات PDF لخطة ${planLabel} (المرفقة بنموذج 9)`}
+              label={`الملفات المرفقة لخطة ${planLabel} (بنموذج 9)`}
               items={pdfs}
               onAdd={onAttach}
               onRemove={onDetach}
               hint={
                 iepReader
-                  ? "الملف المرفق هنا هو نفسه في ملف الحالة. اضغطي «تعبئة البرنامج من…» ليملأ الوكيل الخطوات، وأكملي الباقي بيدكِ."
+                  ? "الملف المرفق هنا هو نفسه في ملف الحالة. لقراءة خطة PDF اضغطي «تعبئة البرنامج من…»؛ بقية الصيغ تُحفظ كمرفقات دون تعبئة تلقائية."
                   : undefined
               }
             />
@@ -385,7 +385,7 @@ export function IepWizard({
             </p>
             <Preview fields={shown} values={values} />
             <Attachments
-              label={`ملفات PDF لخطة ${planLabel} (المرفقة بنموذج 9)`}
+              label={`الملفات المرفقة لخطة ${planLabel} (بنموذج 9)`}
               items={pdfs}
               onAdd={onAttach}
               onRemove={onDetach}

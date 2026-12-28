@@ -250,7 +250,7 @@ export function CaseFile({
 }: {
   student: Student;
   data: CaseFileData;
-  /** مرفقات PDF لكل نموذج في ملف هذه الطالبة */
+  /** مرفقات بجميع الصيغ لكل نموذج في ملف هذه الطالبة */
   files: Record<string, Attachment[]>;
   onChange: (formId: string, key: string, value: string) => void;
   onExport: (formIds: string[], mode: "pdf" | "word") => void;
@@ -316,7 +316,7 @@ export function CaseFile({
                 <span className="min-w-0">
                   <span className="block text-xs text-muted-foreground">
                     نموذج رقم ({f.number})
-                    {(files[f.id]?.length ?? 0) > 0 && ` · 📎 ${files[f.id]?.length} PDF`}
+                    {(files[f.id]?.length ?? 0) > 0 && ` · 📎 ${files[f.id]?.length} مرفقات`}
                   </span>
                   <span className="block font-bold leading-snug">{f.title}</span>
                 </span>
@@ -393,10 +393,10 @@ export function CaseFile({
                   key={form.id}
                   hint={
                     isIepForm(form.id) && iepReader
-                      ? "بعد الإرفاق اضغطي «تعبئة البرنامج من…» في الأعلى ليملأ الوكيل الحقول."
+                      ? "لقراءة خطة بصيغة PDF اضغطي «تعبئة البرنامج من…» في الأعلى؛ بقية الصيغ تُحفظ كمرفقات دون تعبئة تلقائية."
                       : undefined
                   }
-                  label="ملفات PDF المرفقة بهذا النموذج"
+                  label="الملفات المرفقة بهذا النموذج"
                   items={files[form.id] ?? []}
                   onAdd={(a) => onAttach(form.id, a)}
                   onRemove={(id) => onDetach(form.id, id)}

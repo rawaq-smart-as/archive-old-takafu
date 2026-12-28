@@ -26,7 +26,7 @@ describe("teacher-selected file details", () => {
   it("adds only the date the teacher chooses, leaving it unset otherwise", async () => {
     const onAdd = vi.fn();
     render(<Attachments label="ملفات اختبار" items={[]} onAdd={onAdd} onRemove={vi.fn()} />);
-    const input = screen.getByLabelText("اختيار ملف PDF — ملفات اختبار");
+    const input = screen.getByLabelText("اختيار ملفات بجميع الصيغ — ملفات اختبار");
     fireEvent.change(input, { target: { files: [new File(["%PDF-1.4"], "first.pdf", { type: "application/pdf" })] } });
     await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1));
     expect(onAdd.mock.calls[0]?.[0]).not.toHaveProperty("fileDate");
@@ -34,6 +34,31 @@ describe("teacher-selected file details", () => {
     fireEvent.change(input, { target: { files: [new File(["%PDF-1.4"], "second.pdf", { type: "application/pdf" })] } });
     await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(2));
     expect(onAdd.mock.calls[1]?.[0]).toMatchObject({ fileDate: "2026-11-12", name: "second.pdf" });
+  });
+
+  it.each([false, true])("stores every file format unchanged (legacy images=%s)", async (images) => {
+    const onAdd = vi.fn();
+    render(<Attachments label="كل الصيغ" images={images} items={[]} onAdd={onAdd} onRemove={vi.fn()} />);
+    const files = ["report.docx", "slides.pptx", "table.xlsx", "photo.heic", "audio.mp3", "video.mp4", "archive.zip", "notes.txt", "unknown.custom", "no-extension"].map((name) => new File([name], name));
+    fireEvent.change(screen.getByLabelText("اختيار ملفات بجميع الصيغ — كل الصيغ"), { target: { files } });
+    await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(files.length));
+    files.forEach((file, i) => {
+      expect(mocks.saveFile.mock.calls[i]?.[1]).toBe(file);
+      expect(onAdd.mock.calls[i]?.[0]).toMatchObject({ name: file.name, size: file.size });
+    });
+  });
+
+  it("rejects oversized files but continues saving other formats", async () => {
+    const onAdd = vi.fn();
+    render(<Attachments label="الحجم" items={[]} onAdd={onAdd} onRemove={vi.fn()} />);
+    const large = new File(["video"], "large.mp4");
+    Object.defineProperty(large, "size", { value: 20 * 1024 * 1024 + 1 });
+    const small = new File(["text"], "notes.txt");
+    fireEvent.change(screen.getByLabelText("اختيار ملفات بجميع الصيغ — الحجم"), { target: { files: [large, small] } });
+    await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1));
+    expect(mocks.saveFile).toHaveBeenCalledTimes(1);
+    expect(mocks.saveFile.mock.calls[0]?.[1]).toBe(small);
+    expect(screen.getByRole("alert").textContent).toContain("large.mp4");
   });
 
   it("keeps unsaved edits when collapsed and saves the selected date without replacing the bytes", () => {

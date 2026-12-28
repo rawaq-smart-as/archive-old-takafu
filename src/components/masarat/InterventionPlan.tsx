@@ -312,7 +312,7 @@ export function InterventionPlanCard({
         )}
         <div className="mt-3">
           <Attachments
-            label="خطط جاهزة مرفوعة (PDF)"
+            label="خطط جاهزة مرفوعة — جميع الصيغ"
             items={files}
             onAdd={onAttach}
             onRemove={onDetach}
