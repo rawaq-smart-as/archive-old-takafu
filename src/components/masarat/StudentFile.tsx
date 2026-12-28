@@ -22,7 +22,7 @@ import type { LessonAction } from "./CompletedLessons";
 import { DailyForm, FollowSheetReport, GOALS_SHEET_NOTE, GoalsSheetTable, StrategicTable } from "./FollowSheets";
 import type { FollowSheet } from "./FollowSheets";
 import { Preview } from "./IepWizard";
-import { Section } from "./parts";
+import { Picker, Section } from "./parts";
 
 type Values = Record<string, string>;
 
@@ -77,6 +77,35 @@ function SheetButtons({ sheet, onSheet }: { sheet: FollowSheet; onSheet: (sheet:
         Word
       </Button>
     </span>
+  );
+}
+
+/** اختيار النموذج يعرض السجلات نفسها؛ لا ينشئ نسخة أو إنجازًا جديدًا. */
+function OfficialLessonForms({ student, planId, label, sessions, caseFile, onSheet, onView, onEdit }: {
+  student: Student; planId: string; label: string; sessions: ToolRecord[];
+  caseFile: Record<string, Values>;
+  onSheet: (sheet: FollowSheet, mode: "pdf" | "word") => void;
+  onView: (view: SectionId) => void; onEdit: (formId: string) => void;
+}) {
+  const [chosen, setChosen] = useState("goals");
+  const [preview, setPreview] = useState(false);
+  const rows = goalsSheet(sessions, student.id, planId);
+  const sheet: FollowSheet = chosen === "goals" ? { kind: "goals", planId } : { kind: "daily", recordId: chosen };
+  return (
+    <Section sub icon="🗒️" title={`اختيار النماذج الرسمية — ${label}`} defaultOpen={false}>
+      <Picker label={`النموذج الرسمي — ${label}`} value={chosen} onChange={(value) => { setChosen(value); setPreview(false); }} options={[
+        { value: "goals", label: "ملخص متابعة تدريس الأهداف" },
+        ...rows.map((row) => ({ value: row.record.id, label: `نموذج (13) — ${row.skill || "حصة بلا عنوان"} — ${row.record.values["date"] ? hijriDate(row.record.values["date"]) : "دون تاريخ"}` })),
+      ]} />
+      <p className="mt-2 text-sm text-muted-foreground">كل درس تسجلينه في «الحصص» لهذه المادة يظهر في نموذج (13) وفي ملخص المتابعة من السجل نفسه، وتبقى ملفاته شواهد مستقلة. الإرفاق وحده لا يسجل تنفيذًا أو إتقانًا.</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button size="sm" variant="outline" onClick={() => setPreview(!preview)}><Eye aria-hidden="true" />معاينة النموذج</Button>
+        <SheetButtons sheet={sheet} onSheet={onSheet} />
+        <Button size="sm" variant="outline" onClick={() => onView("sessions")}><Plus aria-hidden="true" />تسجيل درس وحفظه للشواهد</Button>
+        <Button size="sm" variant="outline" onClick={() => onEdit("daily")}><Pencil aria-hidden="true" />تحضير نموذج (13)</Button>
+      </div>
+      {preview && <div className="mt-3 overflow-x-auto"><FollowSheetReport screen student={student} sessions={sessions} caseFile={caseFile} sheet={sheet} /></div>}
+    </Section>
   );
 }
 
@@ -241,6 +270,8 @@ export function StudentFile({
   const strategic = strategicSheet(sessions, student.id);
   const others = Object.entries(files).filter(([slot, list]) => !slot.startsWith("assessment:") && slot !== HOMEWORK_SLOT && !isIepForm(slot) && !isLessonSlot(slot) && list.length > 0);
   const slotLabel = (slot: string) => {
+    if (slot === "timetable") return "نموذج (12): جدول برنامج الطالبة";
+    if (slot === "official-forms") return "أصول النماذج الرسمية — للمادتين";
     const form = CASE_FORMS.find((item) => item.id === slot);
     return form ? `نموذج (${form.number}): ${form.title}` : "ملف الخطط";
   };
@@ -265,6 +296,14 @@ export function StudentFile({
   const lessonFiles = perPlan.flatMap((item) =>
     item.skills.map((skill) => ({ slot: lessonSlot(item.plan.formId, skill.skill), label: `${item.plan.label} — درس «${skill.skill}»` })),
   );
+  // الملفات المستوردة تبقى ظاهرة حتى قبل تسجيل أي حصة أو إنجاز.
+  for (const [slot, list] of Object.entries(files)) {
+    if (!slot.startsWith("lesson:") || lessonFiles.some((item) => item.slot === slot)) continue;
+    const subject = IEP_PLANS.find((plan) => slot.startsWith(`lesson:${plan.formId}:`))?.label ?? "درس";
+    const lesson = list.find((item) => item.structured_content?.["lesson"])?.structured_content?.["lesson"]
+      ?? slot.split(":").slice(2).join(":").replace(/-/g, " ");
+    lessonFiles.push({ slot, label: `${subject} — درس «${lesson}»` });
+  }
   return (
     <>
       <div className="relative mb-4 overflow-hidden rounded-3xl bg-linear-to-l from-primary to-tone-violet p-5 text-primary-foreground shadow-lg" data-takafu-student-banner>
@@ -406,6 +445,7 @@ export function StudentFile({
                   onAi={onAi}
                 />
               </Section>
+              <OfficialLessonForms student={student} planId={plan.formId} label={plan.label} sessions={sessions} caseFile={caseFile} onSheet={onSheet} onView={onView} onEdit={onEdit} />
               <Section
                 sub
                 icon="📝"
@@ -572,7 +612,7 @@ export function StudentFile({
               title={item.label}
               badge={`${(files[item.slot] ?? []).length} ملف`}
             >
-              <Attachments label={item.label} items={files[item.slot] ?? []} onAdd={(a) => onAttach(item.slot, a)} onRemove={(id) => onDetach(item.slot, id)} />
+              <Attachments label={item.label} hint="أضيفي هنا تحضير الدرس وتقرير تنفيذه وورقة العمل وحلها. تحفظ الملفات في هذه القائمة دون تسجيل إنجاز أو تغيير الخطة." items={files[item.slot] ?? []} onAdd={(a) => onAttach(item.slot, a)} onRemove={(id) => onDetach(item.slot, id)} />
             </Section>
           ))}
           <Section sub icon="🧭" tone="violet" defaultOpen={false} title="ملفات التدريس الاستراتيجي" badge={`${(files[STRATEGIC_SLOT] ?? []).length} ملف`}>
