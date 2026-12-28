@@ -48,7 +48,10 @@ export function Attachments({
   onAdd,
   onRemove,
   hint,
+  links,
 }: {
+  /** معرّف المرفق ← رابط نسخته في Drive، إن حُفظت هناك. */
+  links?: Record<string, string> | undefined;
   /** متوافق مع المواضع السابقة؛ جميع المرفقات تقبل كل الصيغ الآن. */
   images?: boolean;
   label: string;
@@ -177,6 +180,11 @@ export function Attachments({
               </Button>
               <div className="col-span-full min-w-0 space-y-1">
                 <p className="text-sm text-muted-foreground">تاريخ الملف: <bdi>{item.fileDate || "لم تختاري تاريخاً"}</bdi></p>
+                {links?.[item.id] && (
+                  <a href={links[item.id]} target="_blank" rel="noopener noreferrer" className="inline-block text-sm font-bold text-primary underline-offset-4 hover:underline" aria-label={`فتح ${item.name} في Drive`}>
+                    فتح في Drive
+                  </a>
+                )}
                 <AttachmentDetails item={item} onSave={onAdd} />
               </div>
             </li>

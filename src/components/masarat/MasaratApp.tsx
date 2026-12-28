@@ -84,6 +84,7 @@ import type { AiStarter } from "./Assistant";
 import { FollowSheetReport } from "./FollowSheets";
 import type { FollowSheet } from "./FollowSheets";
 import { StudentFile } from "./StudentFile";
+import type { DriveApi } from "@/lib/masarat/drive";
 import { StudentLearningRecord, LearningSummary } from "./StudentLearningRecord";
 import { AssessmentEvidence } from "./AssessmentEvidence";
 import { Attachments } from "./Attachments";
@@ -504,7 +505,10 @@ export function MasaratApp({
   onView,
   onState,
   review,
+  drive,
 }: {
+  /** مجلدات Drive الخاصة بالمعلمة؛ تأتي من المسار مثل planner. */
+  drive?: DriveApi;
   planner?: Planner;
   iepReader?: IepReader;
   assistant?: Assistant;
@@ -545,6 +549,7 @@ export function MasaratApp({
         state={state}
         update={update}
         planner={undefined}
+        drive={undefined}
         iepReader={undefined}
         assistant={undefined}
         cloud={cloud}
@@ -566,6 +571,7 @@ export function MasaratApp({
           state={state}
           update={update}
           planner={planner}
+          drive={drive}
           iepReader={iepReader}
           assistant={assistant}
           cloud={cloud}
@@ -590,7 +596,9 @@ function Workspace({
   cloud,
   view,
   onView,
+  drive,
 }: {
+  drive: DriveApi | undefined;
   state: AppState;
   update: (fn: (s: AppState) => AppState) => void;
   planner: Planner | undefined;
@@ -1038,6 +1046,7 @@ function Workspace({
           {!preview && view === "student-file" && (
             <>
             <StudentFile
+              drive={drive}
               student={student}
               schedule={<WeekSchedule state={state} update={update} onView={onView} studentId={student.id} />}
               caseFile={caseData}

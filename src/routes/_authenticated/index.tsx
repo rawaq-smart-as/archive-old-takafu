@@ -3,6 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 
 import { MasaratApp } from "@/components/masarat/MasaratApp";
 import { useCloud } from "@/lib/masarat/cloud";
+import { studentDriveFolder, syncReportToDrive } from "@/lib/masarat/drive.functions";
 import { useDbMirror } from "@/lib/masarat/dbMirror";
 import { askAssistant, extractIndividualPlan, generateInterventionPlan } from "@/lib/masarat/plan.functions";
 
@@ -30,6 +31,8 @@ function Index() {
   const plan = useServerFn(generateInterventionPlan);
   const readIep = useServerFn(extractIndividualPlan);
   const ask = useServerFn(askAssistant);
+  const driveFolder = useServerFn(studentDriveFolder);
+  const driveSync = useServerFn(syncReportToDrive);
   const cloud = useCloud();
   const mirror = useDbMirror();
   const { view } = Route.useSearch();
@@ -41,6 +44,10 @@ function Index() {
       iepReader={(text) => readIep({ data: text })}
       assistant={(input) => ask({ data: input })}
       cloud={cloud}
+      drive={{
+        folder: (studentId) => driveFolder({ data: { studentId } }),
+        sync: async (studentId, fileId, name) => (await driveSync({ data: { studentId, fileId, name } })).url,
+      }}
       onState={mirror}
       view={view}
       onView={(next) => void navigate({ to: ".", search: next === "home" ? {} : { view: next } })}

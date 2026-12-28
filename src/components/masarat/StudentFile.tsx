@@ -10,7 +10,11 @@ import { HOMEWORK_SLOT, STRATEGIC_SLOT, lessonSlot, followUpBySkill, goalLog, is
 import type { SectionId } from "@/lib/masarat/tools";
 import type { Attachment, Student, ToolRecord } from "@/lib/masarat/types";
 
+import { reportAttachments } from "@/lib/masarat/drive";
+import type { DriveApi } from "@/lib/masarat/drive";
+
 import { Attachments } from "./Attachments";
+import { DriveFolder } from "./DriveFolder";
 import { Timetable } from "./CaseFile";
 import type { AiStarter } from "./Assistant";
 import { CompletedLessons } from "./CompletedLessons";
@@ -198,8 +202,11 @@ export function StudentFile({
   onSheet,
   onAi,
   schedule,
+  drive,
 }: {
   schedule?: ReactNode;
+  /** مجلد Drive الخاص بالمعلمة؛ يغيب في رابط المراجعة وعند عدم تهيئته. */
+  drive?: DriveApi | undefined;
   /** فتح المساعدة الذكية على درس بعينه (تبسيط ببلوم أو عرض توضيحي) */
   onAi: (starter: AiStarter) => void;
   student: Student;
@@ -217,6 +224,7 @@ export function StudentFile({
   onSheet: (sheet: FollowSheet, mode: "pdf" | "word") => void;
 }) {
   const [doneOpen, setDoneOpen] = useState(false);
+  const [driveLinks, setDriveLinks] = useState<Record<string, string>>({});
   const [certificate, setCertificate] = useState<{ planId: string; skill: string } | null>(null);
   const lessonAction = (action: LessonAction, planId: string, skill: string, detail?: string) => {
     if (action === "teach" || action === "bloom" || action === "slides" || action === "style" || action === "support") onAi({ planId, skill, kind: action, detail });
@@ -521,6 +529,8 @@ export function StudentFile({
         )}
       </Section>
 
+      {drive && <DriveFolder student={student} reports={reportAttachments(files)} drive={drive} onLinks={setDriveLinks} />}
+
       <Section
         icon="📎"
         tone="amber"
@@ -575,7 +585,7 @@ export function StudentFile({
           </Section>
           {others.map(([slot, list]) => (
             <Section key={slot} sub icon="📎" tone="green" defaultOpen={false} title={slotLabel(slot)} badge={`${list.length} ملف`}>
-              <Attachments label={slotLabel(slot)} items={list} onAdd={(a) => onAttach(slot, a)} onRemove={(id) => onDetach(slot, id)} />
+              <Attachments label={slotLabel(slot)} items={list} links={driveLinks} onAdd={(a) => onAttach(slot, a)} onRemove={(id) => onDetach(slot, id)} />
             </Section>
           ))}
         </div>
