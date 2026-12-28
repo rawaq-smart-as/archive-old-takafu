@@ -465,14 +465,14 @@ export function CaseFile({
         </div>
       )}
       <Dialog open={previewFormId !== null} onOpenChange={(shown) => { if (!shown) setPreviewFormId(null); }}>
-        <DialogContent className="flex h-[100dvh] max-w-none flex-col gap-3 rounded-none p-3 sm:rounded-none sm:p-6" dir="rtl">
+        <DialogContent className="flex h-[100dvh] max-w-none flex-col gap-3 rounded-none p-3 sm:rounded-none sm:p-6" style={{ animation: "none" }} dir="rtl">
           <div className="flex flex-wrap items-center justify-between gap-2 pe-8">
             <DialogTitle>معاينة الصفحة كاملة</DialogTitle>
             <DialogClose asChild><Button size="sm" variant="outline">إغلاق المعاينة</Button></DialogClose>
           </div>
           <DialogDescription>عرض النموذج كاملاً للاطلاع دون تغيير البيانات. مرّري لقراءة بقية الصفحة.</DialogDescription>
-          <div className="min-h-0 flex-1 overflow-auto rounded-xl border bg-card p-3 sm:p-6">
-            {previewFormId && <CaseReport student={student} data={data} formIds={[previewFormId]} screen />}
+          <div className="min-h-0 flex-1 overflow-auto rounded-xl border bg-card p-3 sm:p-6 [&_.report-screen]:min-w-0">
+            {previewFormId && <CaseReport student={student} data={data} formIds={[previewFormId]} screen fitPage />}
           </div>
         </DialogContent>
       </Dialog>
@@ -533,6 +533,7 @@ export function CaseReport({
   formIds,
   sessions,
   screen,
+  fitPage,
 }: {
   student: Student;
   data: CaseFileData;
@@ -541,10 +542,12 @@ export function CaseReport({
   sessions?: ToolRecord[];
   /** معاينة على الشاشة للمستند الرسمي نفسه، لا عنصر الطباعة */
   screen?: boolean;
+  /** يلائم عرض نافذة المعاينة الكاملة، دون تغيير مستند الطباعة. */
+  fitPage?: boolean;
 }) {
   const forms = CASE_FORMS.filter((f) => formIds.includes(f.id));
   return (
-    <div {...(screen ? {} : { id: "masarat-report" })} className={screen ? "report report-screen" : "report print-only"} dir="rtl">
+    <div {...(screen ? {} : { id: "masarat-report" })} style={fitPage ? { minWidth: 0, width: "100%" } : undefined} className={screen ? "report report-screen" : "report print-only"} dir="rtl">
       {forms.map((form) => {
         const values = data[form.id] ?? {};
         return (
