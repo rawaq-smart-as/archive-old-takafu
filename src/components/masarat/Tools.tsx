@@ -1,4 +1,5 @@
 import { CurriculumLibrary } from "./CurriculumLibrary";
+import { BridgeLessonPicker } from "./BridgeLessonPicker";
 import { Printer, UserPlus, Archive, ArchiveRestore, ArrowRight, Download, Eye, EyeOff, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode, PointerEvent as ReactPointerEvent } from "react";
@@ -1673,6 +1674,7 @@ export function ToolView({
       <>
         {back}
         {view === "distribution" && <CurriculumLibrary state={state} update={update} reader={iepReader} />}
+        {view === "distribution" && <BridgeLessonPicker key={student.id} state={state} student={student} update={update} />}
         <RecordsTool key={`${tool.id}-${student.id}`} tool={tool} state={state} update={update} student={student} onView={onView} />
       </>
     );

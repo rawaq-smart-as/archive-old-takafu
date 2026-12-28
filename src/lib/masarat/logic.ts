@@ -32,6 +32,43 @@ import type {
 /** خط الأساس المرجعي لمؤشر تكافؤ الفرص */
 export const BASELINE = 70;
 
+export const BRIDGE_CHOICES = "bridge-choices";
+
+/** مهارات الخطة المرقمة كما هي، دون ضغط الفجوات أو خلط المواد. */
+export function bridgeTargets(state: AppState, studentId: string, planId: string) {
+  const values = caseValues(state, studentId, planId);
+  return Array.from({ length: 12 }, (_, i) => ({
+    id: String(i + 1),
+    skill: (values[tableKey("goals", i, 0)] ?? "").trim(),
+    goal: (values[tableKey("goals", i, 1)] ?? "").trim(),
+  })).filter((row) => row.skill || row.goal);
+}
+
+/** المرشح من منهج الصف والمادة فقط؛ الملاءمة التربوية تؤكدها المعلمة بسبب مكتوب. */
+export function bridgeCandidates(state: AppState, student: Student, planId: string) {
+  return (state.tools.records["distribution"] ?? []).filter((r) =>
+    !r.values["archived"] && r.values["grade"] === student.grade &&
+    iepPlanOfSubject(r.values["subject"] ?? "") === planId &&
+    !(r.values["topic"] ?? "").includes("لا دروس") &&
+    !/^(?:مراجعة\.?|مراجعة عامة\.?|اختبارات|إجازة)/.test((r.values["topic"] ?? "").trim()),
+  );
+}
+
+export function saveBridgeChoice(state: AppState, input: { studentId: string; planId: string; targetId: string; distributionId: string; lesson: string; reason: string; connection: string }, now: string) {
+  const student = state.students.find((s) => s.id === input.studentId);
+  const target = bridgeTargets(state, input.studentId, input.planId).find((t) => t.id === input.targetId);
+  const source = student && bridgeCandidates(state, student, input.planId).find((r) => r.id === input.distributionId);
+  const lesson = input.lesson.trim();
+  const lessons = (source?.values["topic"] ?? "").split(/[؛\n]/).map((x) => x.trim()).filter(Boolean);
+  if (!student || !target || !source || !lesson || !lessons.includes(lesson)) return { state, error: "اختاري هدفًا من خطة الطالبة ودرسًا من توزيع صفها للمادة نفسها." };
+  if (!input.reason.trim() || !input.connection.trim()) return { state, error: "اكتبي سبب الاختيار وكيف تربط المهارة المستهدفة بدرس المنهج." };
+  const id = `bridge:${JSON.stringify([student.id, input.planId, target.id, source.id, lesson])}`;
+  const values = { planId: input.planId, targetId: target.id, skill: target.skill, goal: target.goal, distributionId: source.id, lesson, reason: input.reason.trim(), connection: input.connection.trim(), subject: source.values["subject"] ?? "", week: source.values["week"] ?? "", source: source.values["source"] ?? "", dateRange: source.values["dateRange"] ?? "", sourceFile: source.values["sourceFile"] ?? "" };
+  const previous = (state.tools.records[BRIDGE_CHOICES] ?? []).find((r) => r.id === id);
+  if (previous && Object.entries(values).every(([key, value]) => (previous.values[key] ?? "") === value)) return { state, error: null };
+  return { state: saveToolRecord(state, BRIDGE_CHOICES, { id, studentId: student.id, values }, true, now), error: null };
+}
+
 function isMark(ch: string): boolean {
   const c = ch.charCodeAt(0);
   return (c >= 0x064b && c <= 0x0652) || c === 0x0670;

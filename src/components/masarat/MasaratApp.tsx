@@ -84,6 +84,7 @@ import type { AiStarter } from "./Assistant";
 import { FollowSheetReport } from "./FollowSheets";
 import type { FollowSheet } from "./FollowSheets";
 import { StudentFile } from "./StudentFile";
+import { BridgeLessonPicker } from "./BridgeLessonPicker";
 import type { DriveApi } from "@/lib/masarat/drive";
 import { StudentLearningRecord, LearningSummary } from "./StudentLearningRecord";
 import { AssessmentEvidence } from "./AssessmentEvidence";
@@ -1045,6 +1046,7 @@ function Workspace({
 
           {!preview && view === "student-file" && (
             <>
+            <BridgeLessonPicker key={`bridge-${student.id}`} state={state} student={student} update={update} />
             <StudentFile
               drive={drive}
               student={student}
