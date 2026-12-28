@@ -447,7 +447,9 @@ function RecordsTool({
       ? tool.fields.map((field) =>
           field.id === "test" ? { ...field, options: trackTests(student.track, field.options ?? []) } : field,
         )
-      : tool.fields;
+      : tool.id === "distribution"
+        ? tool.fields.map((field) => field.id === "week" ? { ...field, options: Array.from({ length: 20 }, (_, i) => `الأسبوع ${i + 1}`) } : field)
+        : tool.fields;
   const records = toolRecords(state, tool.id, studentId);
   const [draft, setDraft] = useState<{ id: string; values: Record<string, string> } | null>(null);
   const [playing, setPlaying] = useState<string | null>(null);
@@ -495,6 +497,11 @@ function RecordsTool({
       }
     >
       <p className="leading-relaxed text-muted-foreground">{tool.intro}</p>
+      {tool.id === "distribution" && (
+        <p className="mt-2 rounded-xl bg-muted px-3 py-2 text-sm leading-relaxed">
+          هذا توزيع المنهج المرجعي، وليس خطة تدخل للطالبة. اختاري منه موضوع الصف، ثم حددي في خطة الطالبة المهارة التي تحتاج دعمًا والهدف الفردي؛ حضّري درسًا جسريًا يربطهما بموضوع المنهج. لا يعني إدراج الأسبوع أن الطالبة درسته أو أتقنته.
+        </p>
+      )}
       {tool.pickStudent && (
         <div className="mt-3 rounded-2xl border bg-background p-3">
           <Label htmlFor={`${tool.id}-student`} className="font-bold">
@@ -626,6 +633,13 @@ function RecordsTool({
                           </div>
                         ))}
                     </dl>
+                    {tool.id === "distribution" && record.values["source"] && (
+                      <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">
+                        المصدر: {record.values["source"]}
+                        {record.values["dateRange"] && ` · ${record.values["dateRange"]}`}
+                        {record.values["sourceNote"] && `\n${record.values["sourceNote"]}`}
+                      </p>
+                    )}
                   </div>
                   <div className="flex flex-wrap gap-1" role="group" aria-label={`إجراءات ${recordTitle(tool, record)}`}>
                     {tool.id === "waitlist" && !filed(record) && (
