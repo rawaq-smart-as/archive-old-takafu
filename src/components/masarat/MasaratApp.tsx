@@ -1,4 +1,5 @@
 import { CurriculumLibrary, LibraryChooser, LibraryReport } from "./CurriculumLibrary";
+import { ZipArchive } from "./ZipArchive";
 import { ClipboardPlus, FolderInput } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
@@ -685,6 +686,12 @@ function Workspace({
       <CurriculumLibrary state={state} update={update} reader={iepReader} />
     </main>;
   }
+  if (!student && view === "zip") {
+    return <main className="mx-auto min-h-screen w-full max-w-6xl space-y-4 px-4 py-10" dir="rtl">
+      <Button variant="outline" onClick={() => onView("home")}>العودة للرئيسية</Button>
+      <ZipArchive state={state} update={update} />
+    </main>;
+  }
   if (!student) {
     return (
       <main className="flex min-h-screen items-center justify-center px-4 py-10">
@@ -1197,6 +1204,8 @@ function Workspace({
               }
             />
           )}
+
+          {!preview && view === "zip" && <ZipArchive state={state} update={update} />}
 
           {showLessons && (
             <>

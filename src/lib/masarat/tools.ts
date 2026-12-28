@@ -38,7 +38,8 @@ export type SectionId =
   | "transfer"
   | "tasks"
   | "events"
-  | "reinforce";
+  | "reinforce"
+  | "zip";
 
 export interface SectionInfo {
   id: SectionId;
@@ -68,6 +69,7 @@ export const SECTIONS: SectionInfo[] = [
   { id: "curriculum", label: "المنهج", icon: "🧭", hint: "مهارات كل مادة ومستوى بلوم والاستراتيجية", student: false },
   { id: "cases", label: "الحالات", icon: "📁", hint: "ملف الحالة بالنماذج المعتمدة لكل طالبة", student: true },
   { id: "distribution", label: "التوزيع", icon: "📅", hint: "توزيع الدروس على الأسابيع وتحضيرها", student: false },
+  { id: "zip", label: "ملف مضغوط", icon: "🗜️", hint: "افتحي ملفاً مضغوطاً ووزّعي محتواه على ملفات الطالبات بعد مراجعته", student: false },
   { id: "assistant", label: "المساعدة الذكية", icon: "💬", hint: "وكيلة تحضّر الدروس وتنسّقها وتبتكر أنشطة كجسر مبسط للمهارات، من خطة كل طالبة", student: true },
   { id: "storage", label: "التخزين والسحابة", icon: "☁️", hint: "سعة الجهاز والنسخة الاحتياطية الكاملة وسحابة المنصة بحسابكِ", student: false },
   { id: "about", label: "عن المنصة", icon: "ℹ️", hint: "ترتيب العمل المقترح وملاحظات المنصة", student: false },
@@ -108,6 +110,7 @@ export const WORK_HUB: HubCard[] = [
   { title: "طلب ولي الأمر للقياس والتشخيص", hint: "نموذج (7): طلب ولي الأمر إجراء القياس", icon: "guardian-request", target: { form: "guardian-request" } },
   { title: "انتقال طالبة", hint: "ملخص حالتها ومهاراتها المجتازة عند انتقالها", icon: "transfer", target: { view: "transfer" } },
   { title: "توزيع الأسابيع", hint: "توزيع الدروس على الأسابيع وتحضيرها", icon: "distribution", target: { view: "distribution" } },
+  { title: "ملف مضغوط", hint: "فتح ملف مضغوط وتوزيع محتواه على ملفات الطالبات بعد مراجعته", icon: "zip", target: { view: "zip" } },
   { title: "منظم المهام", hint: "مهامكِ ومواعيدها وحالة إنجازها", icon: "tasks", target: { view: "tasks" } },
   { title: "تقارير الفعاليات", hint: "توثيق الفعاليات والأنشطة التي نفّذتِها", icon: "events", target: { view: "events" } },
   { title: "التعزيز", hint: "ما قُدّم للطالبة من تعزيز وأثره", icon: "reinforce", target: { view: "reinforce" } },
