@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { CASE_FORMS, IEP_PLANS, isIepForm } from "@/lib/masarat/caseForms";
 import { INSPIRING_WORDS } from "@/lib/masarat/lessonKit";
-import { HOMEWORK_SLOT, STRATEGIC_SLOT, lessonSlot, followUpBySkill, goalLog, isLessonSlot, goalNumbers, goalsSheet, hijriDate, strategicSheet, tableKey } from "@/lib/masarat/logic";
+import { HOMEWORK_SLOT, STRATEGIC_SLOT, lessonAttachmentStatus, lessonSlot, followUpBySkill, goalLog, isLessonSlot, goalNumbers, goalsSheet, hijriDate, strategicSheet, tableKey } from "@/lib/masarat/logic";
 import type { SectionId } from "@/lib/masarat/tools";
 import type { Attachment, Student, ToolRecord } from "@/lib/masarat/types";
 
@@ -602,7 +602,10 @@ export function StudentFile({
               />
             </Section>
           ))}
-          {lessonFiles.map((item, i) => (
+          {lessonFiles.map((item, i) => {
+            const items = files[item.slot] ?? [];
+            const status = lessonAttachmentStatus(items);
+            return (
             <Section
               key={item.slot}
               sub
@@ -610,11 +613,19 @@ export function StudentFile({
               tone={GOAL_TONES[i % GOAL_TONES.length] ?? "blue"}
               defaultOpen={false}
               title={item.label}
-              badge={`${(files[item.slot] ?? []).length} ملف`}
+              badge={`${items.length} ملف · ${status.complete ? "✓ مكتمل المرفقات" : "⚠ يحتاج استكمال"}`}
             >
+              <div role="region" aria-label={`اكتمال مرفقات ${item.label}`} className="mb-3 space-y-2 rounded-xl border bg-background p-3 text-sm">
+                <p className="font-bold">{status.complete ? "✓ أنواع مرفقات الدرس مكتملة" : `⚠ للاستكمال: ${status.missing.join("، ")}`}</p>
+                <ul className="space-y-1">
+                  {status.parts.map((part) => <li key={part.label}>{part.present ? "✓ مرفق" : "⚠ غير مرفق"} — {part.label}</li>)}
+                </ul>
+                <p className="text-muted-foreground">العلامة بحسب أسماء الملفات، وليست اعتمادًا لاكتمال الصفحات أو مطابقة الكتاب. راجعي المحتوى قبل الاستخدام؛ الأوراق والحلول المضافة للتدريب ليست نسخة من الأصل. تقرير التنفيذ يُرفق عند توفره فقط، ولا تعني العلامة تسجيل حصة أو إتقان.</p>
+              </div>
               <Attachments label={item.label} hint="أضيفي هنا تحضير الدرس وتقرير تنفيذه وورقة العمل وحلها. تحفظ الملفات في هذه القائمة دون تسجيل إنجاز أو تغيير الخطة." items={files[item.slot] ?? []} onAdd={(a) => onAttach(item.slot, a)} onRemove={(id) => onDetach(item.slot, id)} />
             </Section>
-          ))}
+            );
+          })}
           <Section sub icon="🧭" tone="violet" defaultOpen={false} title="ملفات التدريس الاستراتيجي" badge={`${(files[STRATEGIC_SLOT] ?? []).length} ملف`}>
             <Attachments
               label="ملفات التدريس الاستراتيجي"

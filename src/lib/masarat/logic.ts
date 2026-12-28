@@ -685,6 +685,18 @@ export const STRATEGIC_SLOT = "strategic";
 /** أوراق الواجب المستقلة؛ إرفاقها لا ينشئ حصة ولا يسجل إنجازاً. */
 export const HOMEWORK_SLOT = "homework";
 
+/** اكتمال أنواع المرفقات فقط، لا مطابقة محتواها ولا تنفيذ الدرس. لا يغير أي سجل. */
+export function lessonAttachmentStatus(files: readonly Attachment[]) {
+  const names = files.map((file) => lessonWords(`${file.name} ${file.title ?? ""}`).join(" "));
+  const parts = [
+    { label: "التحضير / نموذج (13)", present: names.some((name) => /تحضير|اجراءات|اجراءت|نموذج (?:رقم )?13/.test(name)) },
+    { label: "تقرير التنفيذ", present: names.some((name) => /تقرير.*تنفيذ/.test(name)) },
+    { label: "ورقة العمل", present: names.some((name) => /ورقه عمل/.test(name) && !/(?:^| )حل(?:ول)?(?: |$)/.test(name)) },
+    { label: "الحل للمعلمة", present: names.some((name) => /(?:^| )حل(?:ول)?(?: |$)/.test(name)) },
+  ];
+  return { parts, missing: parts.filter((part) => !part.present).map((part) => part.label), complete: parts.every((part) => part.present) };
+}
+
 /** كلمات اسم الدرس بعد توحيد الكتابة: بلا تشكيل ولا «ال» ولا كلمات عامة مثل درس وحصة. */
 export function lessonWords(name: string): string[] {
   return name
