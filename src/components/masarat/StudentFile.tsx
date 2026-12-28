@@ -217,6 +217,54 @@ function GoalsBoard({
   );
 }
 
+/** نفس مرفقات الدروس في ملف الطالبة وقسم الدروس، دون نسخ أو إنشاء حصص. */
+export function StudentLessonFiles({ studentId, sessions, files, onAttach, onDetach }: {
+  studentId: string;
+  sessions: ToolRecord[];
+  files: Record<string, Attachment[]>;
+  onAttach: (slot: string, attachment: Attachment) => void;
+  onDetach: (slot: string, attachmentId: string) => void;
+}) {
+  const lessonFiles = IEP_PLANS.flatMap((plan) =>
+    followUpBySkill(sessions, studentId, plan.formId).map((skill) => ({ slot: lessonSlot(plan.formId, skill.skill), label: `${plan.label} — درس «${skill.skill}»` })),
+  );
+  // الملفات المستوردة تبقى ظاهرة حتى قبل تسجيل أي حصة أو إنجاز.
+  for (const [slot, list] of Object.entries(files)) {
+    if (!slot.startsWith("lesson:") || lessonFiles.some((item) => item.slot === slot)) continue;
+    const subject = IEP_PLANS.find((plan) => slot.startsWith(`lesson:${plan.formId}:`))?.label ?? "درس";
+    const lesson = list.find((item) => item.structured_content?.["lesson"])?.structured_content?.["lesson"]
+      ?? slot.split(":").slice(2).join(":").replace(/-/g, " ");
+    lessonFiles.push({ slot, label: `${subject} — درس «${lesson}»` });
+  }
+  return <div className="space-y-2">
+    {lessonFiles.length === 0 && <p className="text-sm text-muted-foreground">لا توجد ملفات دروس محفوظة لهذه الطالبة بعد. أضيفيها من ملف الطالبة أو من سجل الحصص.</p>}
+    {lessonFiles.map((item, i) => {
+            const items = files[item.slot] ?? [];
+            const status = lessonAttachmentStatus(items);
+            return (
+            <Section
+              key={item.slot}
+              sub
+              icon="📄"
+              tone={GOAL_TONES[i % GOAL_TONES.length] ?? "blue"}
+              defaultOpen={false}
+              title={item.label}
+              badge={`${items.length} ملف · ${status.complete ? "✓ مكتمل المرفقات" : "⚠ يحتاج استكمال"}`}
+            >
+              <div role="region" aria-label={`اكتمال مرفقات ${item.label}`} className="mb-3 space-y-2 rounded-xl border bg-background p-3 text-sm">
+                <p className="font-bold">{status.complete ? "✓ أنواع مرفقات الدرس مكتملة" : `⚠ للاستكمال: ${status.missing.join("، ")}`}</p>
+                <ul className="space-y-1">
+                  {status.parts.map((part) => <li key={part.label}>{part.present ? "✓ مرفق" : "⚠ غير مرفق"} — {part.label}</li>)}
+                </ul>
+                <p className="text-muted-foreground">العلامة بحسب أسماء الملفات، وليست اعتمادًا لاكتمال الصفحات أو مطابقة الكتاب. راجعي المحتوى قبل الاستخدام؛ الأوراق والحلول المضافة للتدريب ليست نسخة من الأصل. تقرير التنفيذ يُرفق عند توفره فقط، ولا تعني العلامة تسجيل حصة أو إتقان.</p>
+              </div>
+              <Attachments label={item.label} hint="أضيفي هنا تحضير الدرس وتقرير تنفيذه وورقة العمل وحلها. تحفظ الملفات في هذه القائمة دون تسجيل إنجاز أو تغيير الخطة." items={files[item.slot] ?? []} onAdd={(a) => onAttach(item.slot, a)} onRemove={(id) => onDetach(item.slot, id)} />
+            </Section>
+            );
+          })}
+  </div>;
+}
+
 /** ملف الطالبة المستقل: خطة كل مادة كاملة مع ملفاتها وجدولها وسجل متابعتها، في صفحة واحدة. */
 export function StudentFile({
   student,
@@ -293,17 +341,6 @@ export function StudentFile({
     { label: "ملف محفوظ", value: String(Object.values(files).reduce((sum, list) => sum + list.length, 0)) },
     { label: "مؤشر الأداء", value: allGoals > 0 ? `${Math.round((perPlan.reduce((sum, item) => sum + item.goalsDone, 0) / allGoals) * 100)}%` : "—" },
   ];
-  const lessonFiles = perPlan.flatMap((item) =>
-    item.skills.map((skill) => ({ slot: lessonSlot(item.plan.formId, skill.skill), label: `${item.plan.label} — درس «${skill.skill}»` })),
-  );
-  // الملفات المستوردة تبقى ظاهرة حتى قبل تسجيل أي حصة أو إنجاز.
-  for (const [slot, list] of Object.entries(files)) {
-    if (!slot.startsWith("lesson:") || lessonFiles.some((item) => item.slot === slot)) continue;
-    const subject = IEP_PLANS.find((plan) => slot.startsWith(`lesson:${plan.formId}:`))?.label ?? "درس";
-    const lesson = list.find((item) => item.structured_content?.["lesson"])?.structured_content?.["lesson"]
-      ?? slot.split(":").slice(2).join(":").replace(/-/g, " ");
-    lessonFiles.push({ slot, label: `${subject} — درس «${lesson}»` });
-  }
   return (
     <>
       <div className="relative mb-4 overflow-hidden rounded-3xl bg-linear-to-l from-primary to-tone-violet p-5 text-primary-foreground shadow-lg" data-takafu-student-banner>
@@ -602,30 +639,7 @@ export function StudentFile({
               />
             </Section>
           ))}
-          {lessonFiles.map((item, i) => {
-            const items = files[item.slot] ?? [];
-            const status = lessonAttachmentStatus(items);
-            return (
-            <Section
-              key={item.slot}
-              sub
-              icon="📄"
-              tone={GOAL_TONES[i % GOAL_TONES.length] ?? "blue"}
-              defaultOpen={false}
-              title={item.label}
-              badge={`${items.length} ملف · ${status.complete ? "✓ مكتمل المرفقات" : "⚠ يحتاج استكمال"}`}
-            >
-              <div role="region" aria-label={`اكتمال مرفقات ${item.label}`} className="mb-3 space-y-2 rounded-xl border bg-background p-3 text-sm">
-                <p className="font-bold">{status.complete ? "✓ أنواع مرفقات الدرس مكتملة" : `⚠ للاستكمال: ${status.missing.join("، ")}`}</p>
-                <ul className="space-y-1">
-                  {status.parts.map((part) => <li key={part.label}>{part.present ? "✓ مرفق" : "⚠ غير مرفق"} — {part.label}</li>)}
-                </ul>
-                <p className="text-muted-foreground">العلامة بحسب أسماء الملفات، وليست اعتمادًا لاكتمال الصفحات أو مطابقة الكتاب. راجعي المحتوى قبل الاستخدام؛ الأوراق والحلول المضافة للتدريب ليست نسخة من الأصل. تقرير التنفيذ يُرفق عند توفره فقط، ولا تعني العلامة تسجيل حصة أو إتقان.</p>
-              </div>
-              <Attachments label={item.label} hint="أضيفي هنا تحضير الدرس وتقرير تنفيذه وورقة العمل وحلها. تحفظ الملفات في هذه القائمة دون تسجيل إنجاز أو تغيير الخطة." items={files[item.slot] ?? []} onAdd={(a) => onAttach(item.slot, a)} onRemove={(id) => onDetach(item.slot, id)} />
-            </Section>
-            );
-          })}
+          <StudentLessonFiles studentId={student.id} sessions={sessions} files={files} onAttach={onAttach} onDetach={onDetach} />
           <Section sub icon="🧭" tone="violet" defaultOpen={false} title="ملفات التدريس الاستراتيجي" badge={`${(files[STRATEGIC_SLOT] ?? []).length} ملف`}>
             <Attachments
               label="ملفات التدريس الاستراتيجي"

@@ -84,7 +84,7 @@ import { StudentPlans } from "./StudentPlans";
 import type { AiStarter } from "./Assistant";
 import { FollowSheetReport } from "./FollowSheets";
 import type { FollowSheet } from "./FollowSheets";
-import { StudentFile } from "./StudentFile";
+import { StudentFile, StudentLessonFiles } from "./StudentFile";
 import { BridgeLessonPicker } from "./BridgeLessonPicker";
 import type { DriveApi } from "@/lib/masarat/drive";
 import { StudentLearningRecord, LearningSummary } from "./StudentLearningRecord";
@@ -105,7 +105,7 @@ import {
 } from "./LessonContent";
 import { AgentCard, ArchiveLog, IndexCard, MeasureCards, Report, WritingNotes } from "./Progress";
 import { SectionIcon } from "./icons";
-import { Picker } from "./parts";
+import { Picker, Section } from "./parts";
 import { Smartboard } from "./Smartboard";
 import { HomeCards,
   TodayTasks,
@@ -1209,6 +1209,12 @@ function Workspace({
 
           {showLessons && (
             <>
+              <Section icon="📎" title={`الدروس المحفوظة — ${student.name}`}>
+                <p className="mb-3 text-sm text-muted-foreground">دروس ملف الطالبة الأصلية وتحضيرها وتقاريرها وأوراق عملها وحلولها، من الملفات نفسها دون نسخ. افتحي قائمة الدرس لمعاينة مرفقاته وإضافة الناقص؛ اكتمال المرفقات لا يسجّل إنجازًا. «مسار الدرس» أدناه محتوى تدريبي مستقل، وليس بديلًا عن هذه الملفات.</p>
+                <StudentLessonFiles key={student.id} studentId={student.id} sessions={state.tools.records["sessions"] ?? []} files={state.attachments[student.id] ?? {}}
+                  onAttach={(slot, a) => update(s => addAttachment(s, student.id, slot, a))}
+                  onDetach={(slot, id) => update(s => removeAttachment(s, student.id, slot, id))} />
+              </Section>
               <section className="rounded-2xl border bg-card p-4 shadow-soft" data-takafu-lesson-picker>
                 <div className="mb-3">
                   <h2 className="text-lg font-extrabold">مسار الدرس</h2>
