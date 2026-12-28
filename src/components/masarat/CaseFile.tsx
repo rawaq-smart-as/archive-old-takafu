@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { ScanEye } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -265,6 +267,7 @@ export function CaseFile({
   const [open, setOpen] = useState(Boolean(initialFormId));
   const [formId, setFormId] = useState<string | null>(initialFormId ?? null);
   const [refs, setRefs] = useState(false);
+  const [previewFormId, setPreviewFormId] = useState<string | null>(null);
   const track = trackOf(student);
   const shownForms = trackForms(student.track, data);
   const form = CASE_FORMS.find((f) => f.id === formId);
@@ -338,6 +341,10 @@ export function CaseFile({
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
+                  <Button size="sm" variant="outline" onClick={() => setPreviewFormId(form.id)}>
+                    <ScanEye className="size-4" aria-hidden="true" />
+                    معاينة الصفحة كاملة
+                  </Button>
                   <Button size="sm" variant="outline" onClick={() => onExport([form.id], "pdf")}>
                     طباعة النموذج / PDF
                   </Button>
@@ -457,6 +464,18 @@ export function CaseFile({
           )}
         </div>
       )}
+      <Dialog open={previewFormId !== null} onOpenChange={(shown) => { if (!shown) setPreviewFormId(null); }}>
+        <DialogContent className="flex h-[100dvh] max-w-none flex-col gap-3 rounded-none p-3 sm:rounded-none sm:p-6" dir="rtl">
+          <div className="flex flex-wrap items-center justify-between gap-2 pe-8">
+            <DialogTitle>معاينة الصفحة كاملة</DialogTitle>
+            <DialogClose asChild><Button size="sm" variant="outline">إغلاق المعاينة</Button></DialogClose>
+          </div>
+          <DialogDescription>عرض النموذج كاملاً للاطلاع دون تغيير البيانات. مرّري لقراءة بقية الصفحة.</DialogDescription>
+          <div className="min-h-0 flex-1 overflow-auto rounded-xl border bg-card p-3 sm:p-6">
+            {previewFormId && <CaseReport student={student} data={data} formIds={[previewFormId]} screen />}
+          </div>
+        </DialogContent>
+      </Dialog>
     </Section>
   );
 }
